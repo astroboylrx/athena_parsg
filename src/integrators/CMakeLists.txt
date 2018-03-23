@@ -1,0 +1,14 @@
+target_sources(${PROJECT_NAME}
+        PUBLIC
+        "${CMAKE_CURRENT_LIST_DIR}/integrate.c"
+        "${CMAKE_CURRENT_LIST_DIR}/integrate_1d_ctu.c"
+        "${CMAKE_CURRENT_LIST_DIR}/integrate_1d_vl.c"
+        "${CMAKE_CURRENT_LIST_DIR}/integrate_1d_vl_sr.c"
+        "${CMAKE_CURRENT_LIST_DIR}/integrate_2d_ctu.c"
+        "${CMAKE_CURRENT_LIST_DIR}/integrate_2d_vl.c"
+        "${CMAKE_CURRENT_LIST_DIR}/integrate_2d_vl_sr.c"
+        "${CMAKE_CURRENT_LIST_DIR}/integrate_3d_ctu.c"
+        "${CMAKE_CURRENT_LIST_DIR}/integrate_3d_vl.c"
+        "${CMAKE_CURRENT_LIST_DIR}/integrate_3d_vl_sr.c"
+        "${CMAKE_CURRENT_LIST_DIR}/prototypes.h"
+        )

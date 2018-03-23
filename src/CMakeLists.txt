@@ -1,0 +1,48 @@
+target_sources(${PROJECT_NAME}
+        PUBLIC
+        "${CMAKE_CURRENT_LIST_DIR}/ath_array.c"
+        "${CMAKE_CURRENT_LIST_DIR}/ath_files.c"
+        "${CMAKE_CURRENT_LIST_DIR}/ath_log.c"
+        "${CMAKE_CURRENT_LIST_DIR}/ath_signal.c"
+        "${CMAKE_CURRENT_LIST_DIR}/athena.h"
+        "${CMAKE_CURRENT_LIST_DIR}/baton.c"
+        "${CMAKE_CURRENT_LIST_DIR}/bvals_mhd.c"
+        "${CMAKE_CURRENT_LIST_DIR}/bvals_shear.c"
+        "${CMAKE_CURRENT_LIST_DIR}/cc_pos.c"
+        "${CMAKE_CURRENT_LIST_DIR}/config.h"
+        "${CMAKE_CURRENT_LIST_DIR}/convert_var.c"
+        "${CMAKE_CURRENT_LIST_DIR}/copyright.h"
+        "${CMAKE_CURRENT_LIST_DIR}/defs.h"
+        "${CMAKE_CURRENT_LIST_DIR}/dump_binary.c"
+        "${CMAKE_CURRENT_LIST_DIR}/dump_history.c"
+        "${CMAKE_CURRENT_LIST_DIR}/dump_tab.c"
+        "${CMAKE_CURRENT_LIST_DIR}/dump_vtk.c"
+        "${CMAKE_CURRENT_LIST_DIR}/globals.h"
+        "${CMAKE_CURRENT_LIST_DIR}/init_grid.c"
+        "${CMAKE_CURRENT_LIST_DIR}/init_mesh.c"
+        "${CMAKE_CURRENT_LIST_DIR}/main.c"
+        "${CMAKE_CURRENT_LIST_DIR}/new_dt.c"
+        "${CMAKE_CURRENT_LIST_DIR}/output.c"
+        "${CMAKE_CURRENT_LIST_DIR}/output_pdf.c"
+        "${CMAKE_CURRENT_LIST_DIR}/output_pgm.c"
+        "${CMAKE_CURRENT_LIST_DIR}/output_ppm.c"
+        "${CMAKE_CURRENT_LIST_DIR}/output_tab.c"
+        "${CMAKE_CURRENT_LIST_DIR}/output_vtk.c"
+        "${CMAKE_CURRENT_LIST_DIR}/palette.h"
+        "${CMAKE_CURRENT_LIST_DIR}/par.c"
+        "${CMAKE_CURRENT_LIST_DIR}/problem.c"
+        "${CMAKE_CURRENT_LIST_DIR}/prototypes.h"
+        "${CMAKE_CURRENT_LIST_DIR}/restart.c"
+        "${CMAKE_CURRENT_LIST_DIR}/show_config.c"
+        "${CMAKE_CURRENT_LIST_DIR}/smr.c"
+        "${CMAKE_CURRENT_LIST_DIR}/units.c"
+        "${CMAKE_CURRENT_LIST_DIR}/utils.c"
+        )
+
+include(${CMAKE_CURRENT_LIST_DIR}/fftsrc/CMakeLists.txt)
+include(${CMAKE_CURRENT_LIST_DIR}/gravity/CMakeLists.txt)
+include(${CMAKE_CURRENT_LIST_DIR}/integrators/CMakeLists.txt)
+include(${CMAKE_CURRENT_LIST_DIR}/microphysics/CMakeLists.txt)
+include(${CMAKE_CURRENT_LIST_DIR}/particles/CMakeLists.txt)
+include(${CMAKE_CURRENT_LIST_DIR}/reconstruction/CMakeLists.txt)
+include(${CMAKE_CURRENT_LIST_DIR}/rsolvers/CMakeLists.txt)

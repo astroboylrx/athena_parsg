@@ -1,0 +1,11 @@
+target_sources(${PROJECT_NAME}
+        PUBLIC
+        "${CMAKE_CURRENT_LIST_DIR}/esystem_prim.c"
+        "${CMAKE_CURRENT_LIST_DIR}/lr_states_dc.c"
+        "${CMAKE_CURRENT_LIST_DIR}/lr_states_p3c.c"
+        "${CMAKE_CURRENT_LIST_DIR}/lr_states_plm.c"
+        "${CMAKE_CURRENT_LIST_DIR}/lr_states_ppm.c"
+        "${CMAKE_CURRENT_LIST_DIR}/lr_states_prim2.c"
+        "${CMAKE_CURRENT_LIST_DIR}/lr_states_prim3.c"
+        "${CMAKE_CURRENT_LIST_DIR}/prototypes.h"
+        )

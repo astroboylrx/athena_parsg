@@ -1,0 +1,10 @@
+target_sources(${PROJECT_NAME}
+        PUBLIC
+        "${CMAKE_CURRENT_LIST_DIR}/bvals_grav.c"
+        "${CMAKE_CURRENT_LIST_DIR}/prototypes.h"
+        "${CMAKE_CURRENT_LIST_DIR}/selfg.c"
+        "${CMAKE_CURRENT_LIST_DIR}/selfg_fft.c"
+        "${CMAKE_CURRENT_LIST_DIR}/selfg_fft_disk.c"
+        "${CMAKE_CURRENT_LIST_DIR}/selfg_fft_obc.c"
+        "${CMAKE_CURRENT_LIST_DIR}/selfg_multigrid.c"
+        )

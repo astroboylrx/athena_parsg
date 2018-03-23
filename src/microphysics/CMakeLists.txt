@@ -1,0 +1,14 @@
+target_sources(${PROJECT_NAME}
+        PUBLIC
+        "${CMAKE_CURRENT_LIST_DIR}/conduction.c"
+        "${CMAKE_CURRENT_LIST_DIR}/cool.c"
+        "${CMAKE_CURRENT_LIST_DIR}/cool_solver.c"
+        "${CMAKE_CURRENT_LIST_DIR}/diff_dt.c"
+        "${CMAKE_CURRENT_LIST_DIR}/get_eta.c"
+        "${CMAKE_CURRENT_LIST_DIR}/integrate_cooling.c"
+        "${CMAKE_CURRENT_LIST_DIR}/integrate_diffusion.c"
+        "${CMAKE_CURRENT_LIST_DIR}/new_dt_diff.c"
+        "${CMAKE_CURRENT_LIST_DIR}/prototypes.h"
+        "${CMAKE_CURRENT_LIST_DIR}/resistivity.c"
+        "${CMAKE_CURRENT_LIST_DIR}/viscosity.c"
+        )

@@ -1,0 +1,15 @@
+target_sources(${PROJECT_NAME}
+        PUBLIC
+        "${CMAKE_CURRENT_LIST_DIR}/bvals_particle.c"
+        "${CMAKE_CURRENT_LIST_DIR}/bvals_particle_self_gravity.c"
+        "${CMAKE_CURRENT_LIST_DIR}/dump_particle_history.c"
+        "${CMAKE_CURRENT_LIST_DIR}/exchange.c"
+        "${CMAKE_CURRENT_LIST_DIR}/feedback.c"
+        "${CMAKE_CURRENT_LIST_DIR}/init_particle.c"
+        "${CMAKE_CURRENT_LIST_DIR}/integrators_particle.c"
+        "${CMAKE_CURRENT_LIST_DIR}/output_particle.c"
+        "${CMAKE_CURRENT_LIST_DIR}/particle.h"
+        "${CMAKE_CURRENT_LIST_DIR}/prototypes.h"
+        "${CMAKE_CURRENT_LIST_DIR}/self_gravity_particle.c"
+        "${CMAKE_CURRENT_LIST_DIR}/utils_particle.c"
+        )

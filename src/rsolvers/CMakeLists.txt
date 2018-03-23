@@ -1,0 +1,16 @@
+target_sources(${PROJECT_NAME}
+        PUBLIC
+        "${CMAKE_CURRENT_LIST_DIR}/esystem_roe.c"
+        "${CMAKE_CURRENT_LIST_DIR}/exact.c"
+        "${CMAKE_CURRENT_LIST_DIR}/exact_sr.c"
+        "${CMAKE_CURRENT_LIST_DIR}/force.c"
+        "${CMAKE_CURRENT_LIST_DIR}/hllc.c"
+        "${CMAKE_CURRENT_LIST_DIR}/hllc_sr.c"
+        "${CMAKE_CURRENT_LIST_DIR}/hlld.c"
+        "${CMAKE_CURRENT_LIST_DIR}/hlld_sr.c"
+        "${CMAKE_CURRENT_LIST_DIR}/hlle.c"
+        "${CMAKE_CURRENT_LIST_DIR}/hlle_sr.c"
+        "${CMAKE_CURRENT_LIST_DIR}/prototypes.h"
+        "${CMAKE_CURRENT_LIST_DIR}/roe.c"
+        "${CMAKE_CURRENT_LIST_DIR}/two_shock.c"
+        )
