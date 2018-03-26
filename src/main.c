@@ -105,7 +105,7 @@ int main(int argc, char *argv[])
     int iquit=0;  /* quit signal sent to ath_sig_act, our system signal handler */
     
     /* local variables used for timing and performance measures */
-    
+    double lasttime, currenttime; // RL: add two vars in an existing line
     time_t start, stop;
     int have_time = time(&start);  /* Is current calendar time (UTC) available? */
     int zones;
@@ -510,7 +510,9 @@ int main(int argc, char *argv[])
      *            (h) Set boundary values
      *            (i) check for stopping criteria
      */
-    
+#ifdef MPI_PARALLEL // RL: add two new lines here
+    lasttime = MPI_Wtime(); currenttime = lasttime; // RL: recording time
+#endif /* MPI_PARALLEL */
     while (Mesh.time < tlim && (nlim < 0 || Mesh.nstep < nlim)) {
         
         /*--- Step 9a. ---------------------------------------------------------------*/
@@ -678,9 +680,16 @@ int main(int argc, char *argv[])
         if(ath_sig_act(&iquit) != 0) break;
         
         /* Print diagnostic message, flush message buffers, and continue... */
-        
+
+#ifdef MPI_PARALLEL
+        currenttime = MPI_Wtime();
+        ath_pout(0,"cycle=%i time=%e next dt=%e last dt=%e rt=%e\n",
+                 Mesh.nstep,Mesh.time,Mesh.dt,dt_done, currenttime-lasttime);
+        lasttime = currenttime;
+#else /* MPI_PARALLEL */
         ath_pout(0,"cycle=%i time=%e next dt=%e last dt=%e\n",
                  Mesh.nstep,Mesh.time,Mesh.dt,dt_done);
+#endif
         
         if(nflush == Mesh.nstep){
             ath_flush_out();
