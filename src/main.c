@@ -85,6 +85,9 @@ int main(int argc, char *argv[])
 #ifdef SELF_GRAVITY
     VDFun_t SelfGrav;      /* function pointer to self-gravity, set at runtime */
 #endif
+#ifdef PARTICLE_SELF_GRAVITY
+    VDFun_t ParticleSelfGrav;      /* function pointer to particle self-gravity, set at runtime */
+#endif
     int nl,nd;
     char *definput = "athinput";  /* default input filename */
     char *athinput = definput;
@@ -417,7 +420,7 @@ int main(int argc, char *argv[])
     exchange_gpcouple_init(&Mesh);
 #endif
 #ifdef PARTICLE_SELF_GRAVITY
-    particle_self_gravity_init(&Mesh);
+    ParticleSelfGrav = particle_self_gravity_init(&Mesh);
     bvals_particle_self_gravity_init(&Mesh);
 #ifdef SHEARING_BOX
     bvals_particle_self_gravity_shear_init(&Mesh);
@@ -569,15 +572,7 @@ int main(int argc, char *argv[])
         for (nl=0; nl<(Mesh.NLevels); nl++){
             for (nd=0; nd<(Mesh.DomainsPerLevel[nl]); nd++){
                 if (Mesh.Domain[nl][nd].Grid != NULL){
-#ifdef PARTICLE_SELF_GRAVITY_USING_FFT
-                    selfg_particle_fft_3d(&(Mesh.Domain[nl][nd]));
-#endif
-#ifdef PARTICLE_SELF_GRAVITY_USING_FFT_OBC
-                    selfg_particle_fft_obc_3d(&(Mesh.Domain[nl][nd]));
-#endif
-#ifdef PARTICLE_SELF_GRAVITY_USING_FFT_DISK
-                    selfg_particle_fft_disk_3d(&(Mesh.Domain[nl][nd]));
-#endif
+                    (*ParticleSelfGrav)(&(Mesh.Domain[nl][nd]));
                     bvals_particle_self_gravity(&(Mesh.Domain[nl][nd]));
                     Calculate_Force_SG(&(Mesh.Domain[nl][nd]));
                 }

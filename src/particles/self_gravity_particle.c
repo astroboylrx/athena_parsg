@@ -17,6 +17,7 @@
  *   distr_mass()                     - maps particle mass to grid density
  *   selfg_particle_fft_3d_init       - initialzation for periodic self-gravity solver
  *   selfg_particle_fft_obc_3d_init   - initialzation for outflow self-gravity solver
+ *   selfg_particle_fft_disk_2d_init  - initialzation for disk (x2 outflow) self-gravity solver
  *   selfg_particle_fft_disk_3d_init  - initialzation for disk (x3 outflow) self-gravity solver
  *
  *   Written by Jacob B. Simon						      */
@@ -38,6 +39,7 @@
 #endif /* FFT_ENABLED */
 
 /* plans for forward and backward FFTs; work space for FFTW */
+static struct ath_2d_fft_plan *fplan2d, *bplan2d;
 static struct ath_3d_fft_plan *fplan3d, *bplan3d;
 static ath_fft_data *work=NULL, *work2=NULL;
 
@@ -54,11 +56,8 @@ static ath_fft_data *work=NULL, *work2=NULL;
  *   selfg_particle_fft_3d_init       - initialzation for periodic self-gravity solver
  *   selfg_particle_fft_obc_3d_init   - initialzation for outflow self-gravity solver
  *====================================================================================*/
-//void Calculate_Force_SG(GridS *pG);
 int interp_force(GridS *pG, Real weight[3][3][3], int is, int js, int ks, Real *gxp, Real *gyp, Real *gzp);
 void distr_mass(DomainS *pD, Real mass, Real weight[3][3][3], int is, int js, int ks);
-void selfg_particle_fft_3d_init(MeshS *pM);
-void selfg_particle_fft_obc_3d_init(MeshS *pM);
 
 /*----------------------------------------------------------------------------*/
 /*! \fn void Get_Force_SG(GridS *pG, Real x1, Real x2, Real x3, Real3Vect cell1)
@@ -144,20 +143,42 @@ void Calculate_Force_SG(DomainS *pD)
     int i, is = pG->is, ie = pG->ie;
     int j, js = pG->js, je = pG->je;
     int k, ks = pG->ks, ke = pG->ke;
+    int dim = 0;
+
+    /* Calculate the dimensions  */
+    if(pG->Nx[0] > 1) dim++;
+    if(pG->Nx[1] > 1) dim++;
+    if(pG->Nx[2] > 1) dim++;
     
     
     /* Calculate x,y,z forces from face centered potential
      * Divide by 4 PI G as is done for the normal fluid self-grav force calculation
      */
-    
-    for (k=klp+2; k<=kup-1; k++) {
-        for (j=jlp+2; j<=jup-1; j++) {
-            for (i=ilp+2; i<=iup-1; i++) {
-                pG->par_gx[k][j][i] = -(pG->par_Phi[k][j][i+1]-pG->par_Phi[k][j][i-1])/(2.*pG->dx1);
-                pG->par_gy[k][j][i] = -(pG->par_Phi[k][j+1][i]-pG->par_Phi[k][j-1][i])/(2.*pG->dx2);
-                pG->par_gz[k][j][i] = -(pG->par_Phi[k+1][j][i]-pG->par_Phi[k-1][j][i])/(2.*pG->dx3);
-            }}}
-    
+
+    switch(dim) {
+
+        case 2:
+            for (j=jlp+2; j<=jup-1; j++) {
+                for (i=ilp+2; i<=iup-1; i++) {
+                    pG->par_gx[ks][j][i] = -(pG->par_Phi[ks][j][i+1]-pG->par_Phi[ks][j][i-1])/(2.*pG->dx1);
+                    pG->par_gy[ks][j][i] = -(pG->par_Phi[ks][j+1][i]-pG->par_Phi[ks][j-1][i])/(2.*pG->dx2);
+                }
+            }
+            break;
+
+        case 3:
+            for (k=klp+2; k<=kup-1; k++) {
+                for (j=jlp+2; j<=jup-1; j++) {
+                    for (i=ilp+2; i<=iup-1; i++) {
+                        pG->par_gx[k][j][i] = -(pG->par_Phi[k][j][i+1]-pG->par_Phi[k][j][i-1])/(2.*pG->dx1);
+                        pG->par_gy[k][j][i] = -(pG->par_Phi[k][j+1][i]-pG->par_Phi[k][j-1][i])/(2.*pG->dx2);
+                        pG->par_gz[k][j][i] = -(pG->par_Phi[k+1][j][i]-pG->par_Phi[k-1][j][i])/(2.*pG->dx3);
+                    }
+                }
+            }
+            break;
+    }
+
     return;
     
 }
@@ -638,6 +659,168 @@ void selfg_particle_fft_obc_3d(DomainS *pD)
 #ifdef PARTICLE_SELF_GRAVITY_USING_FFT_DISK
 
 /*----------------------------------------------------------------------------*/
+/*! \fn void selfg_fft_disk_2d(DomainS *pD)
+ *  \brief Periodic boundary conditions in x1; open bc in x2
+ */
+
+void selfg_particle_fft_disk_2d(DomainS *pD)
+{
+    GridS *pG = (pD->Grid);
+    GrainS *gr;
+    int i, is = pG->is, ie = pG->ie;
+    int j, js = pG->js, je = pG->je;
+    int k, ks = pG->ks, ke = pG->ke;
+    Real dkx;
+    Real dx1sq=(pG->dx1*pG->dx1),dx2sq=(pG->dx2*pG->dx2);
+    Real xmin,xmax,Lperp;
+    static int coeff_set=0;
+    static Real **Acoeff=NULL,**Bcoeff=NULL;
+    static Real dky=0.;
+    int ip;
+    int isw,jsw,ksw;
+    long p;
+    Real weight[3][3][3];
+    Real3Vect cell1;
+
+    /* Here, we map the mass of the particles to a grid density */
+
+    /* convenient expressions */
+    if (pG->Nx[0] > 1)  cell1.x1 = 1.0/pG->dx1;
+    else                cell1.x1 = 0.0;
+
+    if (pG->Nx[1] > 1)  cell1.x2 = 1.0/pG->dx2;
+    else                cell1.x2 = 0.0;
+
+    if (pG->Nx[2] > 1)  cell1.x3 = 1.0/pG->dx3;
+    else                cell1.x3 = 0.0;
+
+    /* initialization */
+    for (k=klp; k<=kup; k++)
+        for (j=jlp; j<=jup; j++)
+            for (i=ilp; i<=iup; i++) {
+                pG->Coup[k][j][i].grid_d = 0.0;
+            }
+
+    for (p=0; p<pG->nparticle; p++)
+    {/* loop over all particles */
+        gr = &(pG->particle[p]);
+
+        /* Get weight */
+        getweight(pG, gr->x1, gr->x2, gr->x3, cell1, weight, &isw, &jsw, &ksw);
+
+        /* Calculate particle density on the grid */
+        distr_mass(pD,grproperty[gr->property].m,weight,isw,jsw,ksw);
+    }
+
+    /* deposit ghost zone values into the boundary zones */
+    exchange_gpcouple(pD, 0);
+
+
+    /* first time through: compute coefficients of poisson kernel and dky*/
+
+    if (!coeff_set){
+
+        /*   allocates memory for Acoeff and Bcoeff arrays */
+        if ((Acoeff = (Real**)calloc_2d_array(pG->Nx[0],pG->Nx[1],sizeof(Real))) == NULL)
+            ath_error("[selfg_particle_fft_disk]: malloc returned a NULL pointer\n");
+
+        if ((Bcoeff = (Real**)calloc_2d_array(pG->Nx[0],pG->Nx[1],sizeof(Real))) == NULL)
+            ath_error("[selfg_particle_fft_disk]: malloc returned a NULL pointer\n");
+
+
+        /* To compute kx,ky,kz, note that indices relative to whole Domain are needed */
+        dkx = 2.0*PI/(double)(pD->Nx[0]);
+        dky = 2.0*PI/(double)(pD->Nx[1]);
+        /* This is size of whole Domain perpendicular to the plane (=disk thickness)*/
+        xmin = pD->RootMinX[1];
+        xmax = pD->RootMaxX[1];
+        Lperp = xmax-xmin;
+
+        /* Compute potential coeffs in k space. Zero wavenumber is special
+         case; need to avoid divide by zero */
+        for (i=is; i<=ie; i++){
+            for (j=js; j<=je; j++){
+                ip=KCOMP(i-is,pG->Disp[0],pD->Nx[0]);
+                if (((j-js)+pG->Disp[1])==0 && ((i-is)+pG->Disp[0])==0)
+                    Acoeff[0][0]=0.0;
+                else{
+                    Acoeff[i-is][j-js]= 0.5*(1.0-exp(-fabs(ip*dkx/pG->dx1)*Lperp))/
+                                        (((2.0*cos(((i-is)+pG->Disp[0])*dkx)-2.0)/dx1sq) +
+                                         ((2.0*cos(((j-js)+pG->Disp[1])*dky)-2.0)/dx2sq));
+                }
+                Bcoeff[i-is][j-js]= 0.5*(1.0+exp(-fabs(ip*dkx/pG->dx1)*Lperp))/
+                                    (((2.0*cos((    (i-is)+pG->Disp[0])*dkx)-2.0)/dx1sq) +
+                                     ((2.0*cos((0.5+(j-js)+pG->Disp[1])*dky)-2.0)/dx2sq));
+            }
+        }
+        coeff_set=1; /* done computing coeffs */
+    }
+
+    /* Copy current potential into old */
+    /*
+    for (j=js-nghost; j<=je+nghost; j++){
+        for (i=is-nghost; i<=ie+nghost; i++){
+            pG->par_Phi_old[ks][j][i] = pG->par_Phi[ks][j][i];
+        }
+    }
+     */
+
+    /* Fill complex work arrays with 4\piG*d and 4\piG*d *exp(-i pi x2/Lperp) */
+
+    for (j=js; j<=je; j++){
+        for (i=is; i<=ie; i++){
+            /* real part */
+            work[F2DI(i-is,j-js,pG->Nx[0],pG->Nx[1])][0] = four_pi_G_par*pG->Coup[ks][j][i].grid_d;
+            /* imaginary part */
+            work[F2DI(i-is,j-js,pG->Nx[0],pG->Nx[1])][1] = 0.0;
+            /* real part */
+            work2[F2DI(i-is,j-js,pG->Nx[0],pG->Nx[1])][0]= four_pi_G_par*pG->Coup[ks][j][i].grid_d*
+                                                           cos(0.5*((j-js)+pG->Disp[1])*dky) ;
+            /* imaginary part */
+            work2[F2DI(i-is,j-js,pG->Nx[0],pG->Nx[1])][1]= four_pi_G_par*pG->Coup[ks][j][i].grid_d*
+                                                           -sin(0.5*((j-js)+pG->Disp[1])*dky);
+        }
+    }
+
+    /* Forward FFT of 4\piG*d and 4\piG*d *exp(-i pi x2/Lperp) */
+
+    ath_2d_fft(fplan2d, work);
+    ath_2d_fft(fplan2d, work2);
+
+    /* Compute potential in Fourier space, using pre-computed coefficients. */
+
+    for (i=is; i<=ie; i++){
+        for (j=js; j<=je; j++){
+            work[F2DI(i-is,j-js,pG->Nx[0],pG->Nx[1])][0] *=Acoeff[i-is][j-js];
+            work[F2DI(i-is,j-js,pG->Nx[0],pG->Nx[1])][1] *=Acoeff[i-is][j-js];
+            work2[F2DI(i-is,j-js,pG->Nx[0],pG->Nx[1])][0] *=Bcoeff[i-is][j-js];
+            work2[F2DI(i-is,j-js,pG->Nx[0],pG->Nx[1])][1] *=Bcoeff[i-is][j-js];
+        }
+    }
+
+    /* Backward FFT */
+
+    ath_2d_fft(bplan2d, work);
+    ath_2d_fft(bplan2d, work2);
+
+    /* Set potential in real space.  Normalization of Phi is over
+     total number of cells in Domain */
+
+    for (j=js; j<=je; j++){
+        for (i=is; i<=ie; i++){
+            pG->par_Phi[ks][j][i] = (work[F2DI(i-is,j-js,pG->Nx[0],pG->Nx[1])][0]
+                                 +cos(0.5*((j-js)+pG->Disp[1])*dky)*work2[F2DI(i-is,j-js,pG->Nx[0],pG->Nx[1])][0]
+                                 -sin(0.5*((j-js)+pG->Disp[1])*dky)*work2[F2DI(i-is,j-js,pG->Nx[0],pG->Nx[1])][1])/
+                                bplan2d->gcnt;
+        }
+    }
+
+    free_2d_array(Acoeff);
+    free_2d_array(Bcoeff);
+
+    return;
+}
+/*----------------------------------------------------------------------------*/
 /*! \fn void selfg_particle_fft_disk_3d(DomainS *pD)
  *  \brief Calculate potential for 3D disk boundaries using FFT
  *         Periodic boundary conditions in x1 and x2; open bc in x3
@@ -978,6 +1161,29 @@ void selfg_particle_fft_obc_3d_init(MeshS *pM)
 #ifdef PARTICLE_SELF_GRAVITY_USING_FFT_DISK
 
 /*----------------------------------------------------------------------------*/
+/*! \fn void selfg_particle_fft_disk_2d_init(MeshS *pM)
+ *  \brief Initializes plans for forward/backward FFTs, and allocates memory
+ *  needed by FFTW.
+ */
+
+void selfg_particle_fft_disk_2d_init(MeshS *pM)
+{
+    DomainS *pD;
+    int nl,nd;
+    for (nl=0; nl<(pM->NLevels); nl++){
+        for (nd=0; nd<(pM->DomainsPerLevel[nl]); nd++){
+            if (pM->Domain[nl][nd].Grid != NULL){
+                pD = (DomainS*)&(pM->Domain[nl][nd]);
+                fplan2d = ath_2d_fft_quick_plan(pD, NULL, ATH_FFT_FORWARD);
+                bplan2d = ath_2d_fft_quick_plan(pD, NULL, ATH_FFT_BACKWARD);
+                work = ath_2d_fft_malloc(fplan2d);
+                work2 = ath_2d_fft_malloc(fplan2d);
+            }
+        }
+    }
+}
+
+/*----------------------------------------------------------------------------*/
 /*! \fn void selfg_particle_fft_disk_3d_init(MeshS *pM)
  *  \brief Initializes plans for forward/backward FFTs, and allocates memory 
  *  needed by FFTW.
@@ -1006,7 +1212,7 @@ void selfg_particle_fft_disk_3d_init(MeshS *pM)
 /*! \fn void particle_self_gravity_init(MeshS *pM)
  *  \brief Runs some checks and initialization routines
  */
-void particle_self_gravity_init(MeshS *pM)
+VDFun_t particle_self_gravity_init(MeshS *pM)
 {
     int dim = 0;
     
@@ -1020,18 +1226,32 @@ void particle_self_gravity_init(MeshS *pM)
         ath_error("[particle_self_gravity_init] four_pi_G_par must be set >0 in prob generator\n");
     
     /* Return function pointer based on dimensions and algorithm */
-    
+
+    switch(dim) {
+        case 2:
+
+#ifdef PARTICLE_SELF_GRAVITY_USING_FFT_DISK
+            selfg_particle_fft_disk_2d_init(pM);
+            return selfg_particle_fft_disk_2d;
+#endif
+            break;
+
+        case 3:
+
 #ifdef PARTICLE_SELF_GRAVITY_USING_FFT
-    selfg_particle_fft_3d_init(pM);
+            selfg_particle_fft_3d_init(pM);
+            return selfg_particle_fft_3d;
 #endif
 #ifdef PARTICLE_SELF_GRAVITY_USING_FFT_OBC
-    selfg_particle_fft_obc_3d_init(pM);
+            selfg_particle_fft_obc_3d_init(pM);
+            return selfg_particle_fft_obc_3d;
 #endif
 #ifdef PARTICLE_SELF_GRAVITY_USING_FFT_DISK
-    selfg_particle_fft_disk_3d_init(pM);
+            selfg_particle_fft_disk_3d_init(pM);
+            return selfg_particle_fft_disk_3d;
 #endif
-    
-    return;
+    }
+    return NULL;
     
 }
 

@@ -26,8 +26,11 @@ void bvals_particle_destruct(MeshS *pM);
 void bvals_particle_self_gravity_shear_destruct(void);
 
 /* bvals_particle_self_gravity.c */
+#ifdef PARTICLE_SELF_GRAVITY
 void bvals_particle_self_gravity_init(MeshS *pM);
 void bvals_particle_self_gravity_shear_init(MeshS *pM);
+void bvals_particle_self_gravity(DomainS *pD);
+#endif
 
 /* dump_particle_history.c */
 void dump_particle_history(MeshS *pM, OutputS *pOut);
@@ -43,7 +46,9 @@ void exchange_gpcouple_destruct(MeshS *pM);
 void init_particle(MeshS *pM);
 void particle_destruct(MeshS *pM);
 void particle_realloc(GridS *pG, long n);
+#ifdef PARTICLE_SELF_GRAVITY
 void particle_self_gravity_destruct(void);
+#endif
 
 /* integrators_particle.c */
 void Integrate_Particles(DomainS *pD);
@@ -65,8 +70,24 @@ void dump_particle_binary(MeshS *pM, OutputS *pOut);
 int  property_all(const GrainS *gr, const GrainAux *grsub);
 
 /* self_gravity_particle.c */
-void particle_self_gravity_init(MeshS *pM);
+#ifdef PARTICLE_SELF_GRAVITY
+VDFun_t particle_self_gravity_init(MeshS *pM);
+#ifdef PARTICLE_SELF_GRAVITY_USING_FFT
+void selfg_particle_fft_3d_init(MeshS *pM);
+void selfg_particle_fft_3d(DomainS *pD);
+#endif
+#ifdef PARTICLE_SELF_GRAVITY_USING_FFT_OBC
+void selfg_particle_fft_obc_3d_init(MeshS *pM);
+void selfg_particle_fft_obc_3d(DomainS *pD)
+#endif
+#ifdef PARTICLE_SELF_GRAVITY_USING_FFT_DISK
+void selfg_particle_fft_disk_2d(DomainS *pD);
 void selfg_particle_fft_disk_3d(DomainS *pD);
+#endif
+void Calculate_Force_SG(DomainS *pD);
+Real3Vect Get_Force_SG(GridS *pG, Real x1, Real x2, Real x3, Real3Vect cell1);
+Real3Vect Get_Force_SG_Direct(GridS *pG, Real x1, Real x2, Real x3, int p);
+#endif
 
 /* utils_particle.c */
 void get_gasinfo(GridS *pG);
@@ -102,17 +123,6 @@ void distrFB_pred(GridS *pG, Real weight[3][3][3], int is, int js, int ks,
 void distrFB_corr(GridS *pG, Real weight[3][3][3], int is, int js, int ks,
                   Real3Vect fb, Real Elosspar);
 #endif
-
-#ifdef PARTICLE_SELF_GRAVITY
-void selfg_particle_fft_3d(DomainS *pD);
-void bvals_particle_self_gravity(DomainS *pD);
-void Calculate_Force_SG(DomainS *pD);
-Real3Vect Get_Force_SG(GridS *pG, Real x1, Real x2, Real x3,
-                       Real3Vect cell1);
-Real3Vect Get_Force_SG_Direct(GridS *pG, Real x1, Real x2, Real x3,
-                              int p);
-#endif
-
 void shuffle(GridS *pG);
 
 #endif /* PARTICLES */
