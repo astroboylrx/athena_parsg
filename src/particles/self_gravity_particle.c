@@ -156,8 +156,24 @@ void Calculate_Force_SG(DomainS *pD)
                 pG->par_gx[k][j][i] = -(pG->par_Phi[k][j][i+1]-pG->par_Phi[k][j][i-1])/(2.*pG->dx1);
                 pG->par_gy[k][j][i] = -(pG->par_Phi[k][j+1][i]-pG->par_Phi[k][j-1][i])/(2.*pG->dx2);
                 pG->par_gz[k][j][i] = -(pG->par_Phi[k+1][j][i]-pG->par_Phi[k-1][j][i])/(2.*pG->dx3);
-            }}}
-    
+            }
+        }
+    }
+
+
+    FILE *f;
+    f = fopen("GravPotMidplane.txt", "w");
+    if (f != NULL) {
+        for (j = pG->js; j <= pG->je; j++) {
+            for (i = pG->is; i <= pG->ie; i++) {
+                fprintf(f, "%16.8e", pG->par_Phi[20][j][i]);
+            }
+            fprintf(f, "\n");
+        }
+    }
+    fclose(f);
+    //*/
+
     return;
     
 }
@@ -916,7 +932,8 @@ void distr_mass(DomainS *pD, Real mass, Real weight[3][3][3], int is, int js, in
                 pG->Coup[k][j][i].grid_d += weight[k0][j0][i0] * mass;
                 pG->Coup[k][j][i].grid_v1 += 0.;
                 pG->Coup[k][j][i].grid_v2 += 0.;
-                pG->Coup[k][j][i].grid_v3 += 0.;      
+                pG->Coup[k][j][i].grid_v3 += 0.;
+                printf("%d %d %d %e\n", k, j, i, weight[k0][j0][i0]);
             }
         }
     }

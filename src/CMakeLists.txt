@@ -40,7 +40,7 @@ target_sources(${PROJECT_NAME}
         )
 
 include(${CMAKE_CURRENT_LIST_DIR}/fftsrc/CMakeLists.txt)
-include(${CMAKE_CURRENT_LIST_DIR}/gravity/CMakeLists.txt)
+#include(${CMAKE_CURRENT_LIST_DIR}/gravity/CMakeLists.txt)
 include(${CMAKE_CURRENT_LIST_DIR}/integrators/CMakeLists.txt)
 include(${CMAKE_CURRENT_LIST_DIR}/microphysics/CMakeLists.txt)
 include(${CMAKE_CURRENT_LIST_DIR}/particles/CMakeLists.txt)

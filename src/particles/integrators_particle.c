@@ -372,6 +372,7 @@ void int_par_semimp(DomainS *pD, GridS *pG, GrainS *curG, Real3Vect cell1,
 #ifdef PARTICLE_SELF_GRAVITY
     fsg = Get_Force_SG(pG, curG->x1, curG->x2, curG->x3, cell1);
 #endif
+    if (p == 0) printf("fsg_fft[0] = [%e, %e, %e]\n", fsg.x1, fsg.x2, fsg.x3);
     
     ft.x1 = fd.x1+fr.x1;
     ft.x2 = fd.x2+fr.x2;
@@ -776,6 +777,14 @@ void JudgeCrossing(GridS *pG, Real x1, Real x2, Real x3, GrainS *gr)
 Real3Vect Get_Drag(GridS *pG, int type, Real x1, Real x2, Real x3,
                    Real v1, Real v2, Real v3, Real3Vect cell1, Real *tstop1)
 {
+    Real3Vect fd;
+    fd.x1 = 0;
+    fd.x2 = 0;
+    fd.x3 = 0;
+
+    return fd;
+
+#ifdef TWO_PARTICLES
     int is, js, ks;
     Real rho, u1, u2, u3, cs;
     Real vd1, vd2, vd3, vd, tstop, ts1;
@@ -826,6 +835,7 @@ Real3Vect Get_Drag(GridS *pG, int type, Real x1, Real x2, Real x3,
     fd.x3 = -ts1*vd3;
     
     return fd;
+#endif
 }
 
 /*--------------------------------------------------------------------------- */

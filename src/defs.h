@@ -23,7 +23,7 @@
 #define CONFIGURE_DATE "Fri Mar  3 17:37:47 MST 2017"
 
 /* Problem generator with which Athena is compiled */
-#define A_PROBLEM "par_strat3d"
+#define A_PROBLEM "two_particles"
 
 /* HYDRO or MHD */
 #define HYDRO
@@ -50,7 +50,7 @@
 
 /* Particles */
 #define PARTICLES
-#define FEEDBACK
+//#define FEEDBACK
 
 /* Particle self-gravity */
 #define PARTICLE_SELF_GRAVITY
@@ -100,10 +100,10 @@
 #define FFT_ENABLED
 
 /* shearing-box: SHEARING_BOX or NO_SHEARING_BOX */
-#define SHEARING_BOX
+//#define SHEARING_BOX
 
 /* fargo: FARGO or NO_FARGO */
-#define FARGO
+//#define FARGO
 
 /* rotating-frame: ROTATING_FRAME or NO_ROTATING_FRAME */
 #define NO_ROTATING_FRAME
