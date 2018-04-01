@@ -115,7 +115,7 @@ Real3Vect Get_Force_SG_Direct(GridS *pG, Real x1, Real x2, Real x3, int nparticl
     while (p<pG->nparticle) {
         if (p != nparticle_root) {
             gr = &(pG->particle[p]);
-            mass = grproperty[gr->property].m;
+            mass = 1.; //grproperty[gr->property].m;
             r3 = pow(sqrt(SQR(gr->x1-x1)+SQR(gr->x2-x2)+SQR(gr->x3-x3)+SQR(soft_length)),3.);
             fg.x1 += GRAV*mass/r3*(gr->x1-x1);
             fg.x2 += GRAV*mass/r3*(gr->x2-x2);
@@ -160,7 +160,7 @@ void Calculate_Force_SG(DomainS *pD)
         }
     }
 
-
+    /*
     FILE *f;
     f = fopen("GravPotMidplane.txt", "w");
     if (f != NULL) {
@@ -933,7 +933,7 @@ void distr_mass(DomainS *pD, Real mass, Real weight[3][3][3], int is, int js, in
                 pG->Coup[k][j][i].grid_v1 += 0.;
                 pG->Coup[k][j][i].grid_v2 += 0.;
                 pG->Coup[k][j][i].grid_v3 += 0.;
-                printf("%d %d %d %e\n", k, j, i, weight[k0][j0][i0]);
+                //printf("%d %d %d %e\n", k, j, i, weight[k0][j0][i0]);
             }
         }
     }

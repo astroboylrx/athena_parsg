@@ -56,6 +56,7 @@ void problem(DomainS *pDomain)
 
     Real x1min,x1max,x2min,x2max,x3min,x3max,Lx,Ly,Lz;
     Real dgas;
+    Real r[2], v[2], J;
 
     if (pDomain->Nx[2] == 1) {
         ath_error("[two_particles]: two_particles only works for 3D problem.\n");
@@ -93,7 +94,7 @@ void problem(DomainS *pDomain)
 
     pGrid->nparticle = 2;
     grproperty[0].num = 1;
-    grproperty[0].m = 1.;
+    grproperty[0].m = 1./(pGrid->dx1*pGrid->dx2*pGrid->dx3);
 
     /* set the down sampling of the particle list output
      * (by default, output 1 particle per cell)
@@ -114,7 +115,9 @@ void problem(DomainS *pDomain)
                 pGrid->U[k][j][i].M1 = 0.;
                 pGrid->U[k][j][i].M2 = 0.;
                 pGrid->U[k][j][i].M3 = 0.;
-            }}}
+            }
+        }
+    }
 
     pGrid->particle[0].property = 0;
     pGrid->particle[1].property = 0;
@@ -122,18 +125,34 @@ void problem(DomainS *pDomain)
     pGrid->particle[1].pos = 1;
     pGrid->particle[0].my_id = 0;
     pGrid->particle[1].my_id = 1;
-    pGrid->particle[0].x1 = -0.05;
+    pGrid->particle[0].x1 =  0.0;
     pGrid->particle[0].x2 =  0.0;
     pGrid->particle[0].x3 =  0.0;
-    pGrid->particle[1].x1 =  0.05;
+    pGrid->particle[1].x1 =  0.005;
     pGrid->particle[1].x2 =  0.0;
     pGrid->particle[1].x3 =  0.0;
+
+    double a = pGrid->particle[1].x1 - pGrid->particle[0].x1;
+    double GRAV = four_pi_G_par / (4.*PI);
+
     pGrid->particle[0].v1 =  0.0;
-    pGrid->particle[0].v2 =  0.0;
+    pGrid->particle[0].v2 =  -sqrt(GRAV * 1. / 2. / a);
     pGrid->particle[0].v3 =  0.0;
     pGrid->particle[1].v1 =  0.0;
-    pGrid->particle[1].v2 =  0.0;
+    pGrid->particle[1].v2 =  sqrt(GRAV * 1. / 2. / a);
     pGrid->particle[1].v3 =  0.0;
+
+    FILE *Jp = fopen("J.txt", "w");
+
+    r[0] = pGrid->particle[1].x1 - pGrid->particle[0].x1;
+    r[1] = pGrid->particle[1].x2 - pGrid->particle[0].x2;
+    v[0] = pGrid->particle[1].v1 - pGrid->particle[0].v1;
+    v[1] = pGrid->particle[1].v2 - pGrid->particle[0].v2;
+
+    J = r[0]*v[1] - r[1]*v[0];
+    //ath_pout(0, "%14.6e %14.6e\n", 0.0, J);
+    fprintf(Jp, "%14.6e %14.6e\n", 0.0, J);
+    fclose(Jp);
 
     return;
 }
@@ -202,9 +221,27 @@ void Userwork_in_loop(MeshS *pM)
     GridS *pG = pM->Domain[0][0].Grid;
     GrainS *gr = &(pG->particle[0]);
 
-    fsg = Get_Force_SG_Direct(pG, gr->x1, gr->x2, gr->x3, 0);
+    Real r[2], v[2], J;
+    FILE *Jp = fopen("J.txt", "a");
 
-    printf("fsg_direct[0] = [%e, %e, %e]\n", fsg.x1, fsg.x2, fsg.x3);
+    //fsg = Get_Force_SG_Direct(pG, gr->x1, gr->x2, gr->x3, 0);
+
+    //printf("fsg_direct[0] = [%e, %e, %e]\n", fsg.x1, fsg.x2, fsg.x3);
+
+    pG->particle[0].x3 = 0.0;
+    pG->particle[1].x3 = 0.0;
+    pG->particle[0].v3 = 0.0;
+    pG->particle[1].v3 = 0.0;
+
+    r[0] = pG->particle[1].x1 - pG->particle[0].x1;
+    r[1] = pG->particle[1].x2 - pG->particle[0].x2;
+    v[0] = pG->particle[1].v1 - pG->particle[0].v1;
+    v[1] = pG->particle[1].v2 - pG->particle[0].v2;
+
+    J = r[0]*v[1] - r[1]*v[0];
+    //ath_pout(0, "%14.6e %14.6e\n", 0.0, J);
+    fprintf(Jp, "%14.6e %14.6e\n", pM->time, J);
+    fclose(Jp);
 
     return;
 }

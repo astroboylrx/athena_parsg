@@ -124,7 +124,7 @@ int main(int argc, char *argv[])
     if(MPI_SUCCESS != MPI_Init(&argc, &argv))
         ath_error("[main]: Error on calling MPI_Init\n");
 #endif /* MPI_PARALLEL */
-    sleep(20);
+    //sleep(20);
     /*----------------------------------------------------------------------------*/
     /* Steps in main:
      *  1 - check for command line options and respond
@@ -591,7 +591,10 @@ int main(int argc, char *argv[])
         for (nl=0; nl<(Mesh.NLevels); nl++){
             for (nd=0; nd<(Mesh.DomainsPerLevel[nl]); nd++){
                 if (Mesh.Domain[nl][nd].Grid != NULL){
-                    (*Integrate)(&(Mesh.Domain[nl][nd]));
+                    //(*Integrate)(&(Mesh.Domain[nl][nd]));
+#ifdef PARTICLES
+                    Integrate_Particles(&(Mesh.Domain[nl][nd]));
+#endif
 #ifdef FARGO
                     Fargo(&(Mesh.Domain[nl][nd]));
 #ifdef PARTICLES
@@ -652,7 +655,7 @@ int main(int argc, char *argv[])
         for (nl=0; nl<(Mesh.NLevels); nl++){
             for (nd=0; nd<(Mesh.DomainsPerLevel[nl]); nd++){
                 if (Mesh.Domain[nl][nd].Grid != NULL){
-                    bvals_mhd(&(Mesh.Domain[nl][nd]));
+                    //bvals_mhd(&(Mesh.Domain[nl][nd]));
 #ifdef PARTICLES
                     bvals_particle(&(Mesh.Domain[nl][nd]));
 #endif

@@ -371,8 +371,9 @@ void int_par_semimp(DomainS *pD, GridS *pG, GrainS *curG, Real3Vect cell1,
     /* Step 2.5: Invoke self-gravity of particles */
 #ifdef PARTICLE_SELF_GRAVITY
     fsg = Get_Force_SG(pG, curG->x1, curG->x2, curG->x3, cell1);
+    //fsg = Get_Force_SG_Direct(pG, curG->x2, curG->x2, curG->x3, p);
 #endif
-    if (p == 0) printf("fsg_fft[0] = [%e, %e, %e]\n", fsg.x1, fsg.x2, fsg.x3);
+    //if (p == 0) printf("fsg_fft[0] = [%e, %e, %e]\n", fsg.x1, fsg.x2, fsg.x3);
     
     ft.x1 = fd.x1+fr.x1;
     ft.x2 = fd.x2+fr.x2;
@@ -388,7 +389,8 @@ void int_par_semimp(DomainS *pD, GridS *pG, GrainS *curG, Real3Vect cell1,
     /* step 3: calculate velocity update */
     
     /* shortcut expressions */
-    b = pG->dt*ts1+2.0;
+    //b = pG->dt*ts1+2.0;
+    b = 2.0;
 #ifdef SHEARING_BOX
     oh = Omega_0*pG->dt;
 #ifdef FARGO
