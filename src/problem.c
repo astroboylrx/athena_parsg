@@ -191,6 +191,7 @@ void problem(DomainS *pDomain)
         for (i=0; i<npartypes; i++) {
             tstop0[i] = tsmin*exp(i*log(tsmax/tsmin)/MAX(npartypes-1,1.0));
             grproperty[i].rad = tstop0[i];
+            printf("tstop0[%d]=%f, grproperty[%d].rad=%f\n", i, tstop0[i], i, grproperty[i].rad); // RL: add a new line for output
             /* use fully implicit integrator for well coupled particles */
             if (tstop0[i] < tscrit) grproperty[i].integrator = 3;
         }
@@ -199,9 +200,10 @@ void problem(DomainS *pDomain)
         amin = par_getd("problem","amin");
         amax = par_getd("problem","amax");
 
-        for (i=0; i<npartypes; i++)
-            grproperty[i].rad = amin*
-                                exp(i*log(amax/amin)/MAX(npartypes-1,1.0));
+        for (i=0; i<npartypes; i++) {
+            grproperty[i].rad = amin * exp(i * log(amax / amin) / MAX(npartypes - 1, 1.0));
+            printf("grproperty[%d].rad=%f\n", i, grproperty[i].rad); // RL: add a printf()
+        }
 
         if (tsmode <= 2) {/* Epstein/General regime */
             /* conversion factor for rhoa */
@@ -217,9 +219,11 @@ void problem(DomainS *pDomain)
     /* particle scale height */
     Hparmax = par_getd("problem","hparmax"); /* in unit of gas scale height */
     Hparmin = par_getd("problem","hparmin");
-    for (i=0; i<npartypes; i++)
-        ScaleHpar[i] = Hparmax*
-                       exp(-i*log(Hparmax/Hparmin)/MAX(npartypes-1,1.0));
+    for (i=0; i<npartypes; i++) {
+        // RL: basically, the scaling is --> x[i] = x_max * Exp[(-i/(n-1)) * ln(x_max/x_min)], for i from 0 to n-1 --> x[i] < x[i-1]
+        ScaleHpar[i] = Hparmax * exp(-i*log(Hparmax/Hparmin)/MAX(npartypes-1,1.0));
+    }
+
 
 #ifdef FEEDBACK
     mratio = par_getd_def("problem","mratio",0.0); /* total mass fraction */
@@ -237,8 +241,8 @@ void problem(DomainS *pDomain)
     for (i=0; i<npartypes; i++)
     {
         ep[i] = mratio*ep[i]/epsum;
-        grproperty[i].m = sqrt(2.0*PI)*ScaleHg/Lz*ep[i]*
-                          pGrid->Nx[0]*pGrid->Nx[1]/Npar;
+        grproperty[i].m = sqrt(2.0*PI)*ScaleHg/Lz*ep[i] * pGrid->Nx[0]*pGrid->Nx[1]/Npar;
+        printf("ScaleHg=%f, Lz=%f, ep[%d]=%f, Npar=%ld, m=%f, ScaleHpar[%d]=%f\n", ScaleHg, Lz, i, ep[i], Npar, grproperty[i].m, i, ScaleHpar[i]); // RL: add a new line for output
     }
 #else
     mratio = 0.0;
