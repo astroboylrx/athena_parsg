@@ -254,6 +254,7 @@ void problem(DomainS *pDomain)
         etavk = fabs(vsc1+vsc2*SQR(h));
 
         for (i=0; i<npartypes; i++) {
+            // RL: as long as Lz >> ScaleHpar[i]*ScaleHg, erf(...) ~ 1
             epsilon[i] = ep[i]/ScaleHpar[i]/erf(Lz/(sqrt(8.0)*ScaleHpar[i]*ScaleHg))*
                          exp(-0.5*SQR(h/ScaleHg)*(SQR(1.0/ScaleHpar[i])-1.0));
 
@@ -751,13 +752,13 @@ static void strat_ix2(GridS *pG)
             pG->U[ks][js-j][i].d = pG->U[ks][js][i].d*exp(-(x2*x2-x2b*x2b)/(2.0*csq/(Omega_0*Omega_0)));
             /* Copy the velocities, but not the momenta --- important because of the density extrapolation above */
             pG->U[ks][js-j][i].M1 = pG->U[ks][js][i].M1/pG->U[ks][js][i].d*pG->U[ks][js-j][i].d;
-            pG->U[ks][js-j][i].M2 = pG->U[ks][js][i].M2/pG->U[ks][js][i].d*pG->U[ks][js-j][i].d;
             /* If there's inflow into the grid, set the normal velocity to zero */
-            if (pG->U[ks][js][i].M3 >= 0.0) {
-                pG->U[ks][js-j][i].M3 = 0.0;
+            if (pG->U[ks][js][i].M2 >= 0.0) {
+                pG->U[ks][js-j][i].M2 = 0.0;
             } else {
-                pG->U[ks][js-j][i].M3 = pG->U[ks][js][i].M3/pG->U[ks][js][i].d*pG->U[ks][js-k][i].d;
+                pG->U[ks][js-j][i].M2 = pG->U[ks][js][i].M2/pG->U[ks][js][i].d*pG->U[ks][js-j][i].d;
             }
+            pG->U[ks][js-j][i].M3 = pG->U[ks][js][i].M3/pG->U[ks][js][i].d*pG->U[ks][js-k][i].d;
 #ifdef ADIABATIC
             press = pG->U[ks][js-j][i].d*csq;
             pG->U[ks][js-j][i].E = press/Gamma_1
@@ -824,13 +825,13 @@ static void strat_ox2(GridS *pG)
             pG->U[ke][je+j][i].d = pG->U[ke][je][i].d*exp(-(x2*x2-x2t*x2t)/(2.0*csq/(Omega_0*Omega_0)));
             /* Copy the velocities, but not the momenta --- important because of the density extrapolation above */
             pG->U[ke][je+j][i].M1 = pG->U[ke][je][i].M1/pG->U[ke][je][i].d*pG->U[ke][je+j][i].d;
-            pG->U[ke][je+j][i].M2 = pG->U[ke][je][i].M2/pG->U[ke][je][i].d*pG->U[ke][je+j][i].d;
             /* If there's inflow into the grid, set the normal velocity to zero */
-            if (pG->U[ke][je][i].M3 <= 0.0) {
-                pG->U[ke][je+j][i].M3 = 0.0;
+            if (pG->U[ke][je][i].M2 <= 0.0) {
+                pG->U[ke][je+j][i].M2 = 0.0;
             } else {
-                pG->U[ke][je+j][i].M3 = pG->U[ke][je][i].M3/pG->U[ke][je][i].d*pG->U[ke][je+j][i].d;
+                pG->U[ke][je+j][i].M2 = pG->U[ke][je][i].M2/pG->U[ke][je][i].d*pG->U[ke][je+j][i].d;
             }
+            pG->U[ke][je+j][i].M3 = pG->U[ke][je][i].M3/pG->U[ke][je][i].d*pG->U[ke][je+j][i].d;
 #ifdef ADIABATIC
             press = pG->U[ke][je+j][i].d*csq;
             pG->U[ke][je+j][i].E = press/Gamma_1
