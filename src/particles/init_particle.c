@@ -157,16 +157,29 @@ void init_particle(MeshS *pM)
     if (pG->Coup == NULL) goto on_error;
     
 #ifdef SHEARING_BOX
-    if (pG->Nx[2] > 1) /* 3D */
+    if (pG->Nx[2] > 1) { /* 3D */
         ShBoxCoord = xy;
-#endif
-    
-    // RL: add the assignment of zbc_out here. BCFlag_?x3 should both be 2 or not (for now)
-    if (pM->BCFlag_ix3 == 2 && pM->BCFlag_ox3 == 2) {
-        zbc_out = 1;
-    } else {
-        zbc_out = 0;
+    } else { /* 2D */
+        ShBoxCoord = xz;
     }
+#endif
+
+    if (ShBoxCoord == xy) {
+        // RL: add the assignment of zbc_out here. BCFlag_?x3 should both be 2 or not (for now)
+        if (pM->BCFlag_ix3 == 2 && pM->BCFlag_ox3 == 2) {
+            zbc_out = 1;
+        } else {
+            zbc_out = 0;
+        }
+    } else if (ShBoxCoord == xz) {
+        if (pM->BCFlag_ix2 == 2 && pM->BCFlag_ox2 == 2) {
+            zbc_out = 1;
+        } else {
+            zbc_out = 0;
+        }
+    }
+
+
     return;
     
 on_error:

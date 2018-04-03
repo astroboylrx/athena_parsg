@@ -127,7 +127,7 @@ int main(int argc, char *argv[])
     if(MPI_SUCCESS != MPI_Init(&argc, &argv))
         ath_error("[main]: Error on calling MPI_Init\n");
 #endif /* MPI_PARALLEL */
-    
+    //sleep(20);
     /*----------------------------------------------------------------------------*/
     /* Steps in main:
      *  1 - check for command line options and respond

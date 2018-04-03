@@ -495,7 +495,7 @@ void bvals_particle_self_gravity_init(MeshS *pM)
                                     pD->ix1_GBCFun = periodic_Phi_ix1;
 #ifdef MPI_PARALLEL
                                     if(pG->lx1_Gid < 0 && pD->NGrid[0] > 1){
-                                        pG->lx1_Gid = pD->GData[myN][myM][pD->NGrid[0]-1].ID_Comm_Domain;
+                                        pG->lx1_Gid = pD->GData[myN][myM][pD->NGrid[0]-1].ID_Comm_Domain; // Give the leftmost grid a lx1_Gid of NGrid_x1-1 (i.e., point to the rightmost)
                                     }
 #endif /* MPI_PARALLEL */
                                     break;
@@ -581,7 +581,15 @@ void bvals_particle_self_gravity_init(MeshS *pM)
                                     break;
                                     
                                 case 2: /* Outflow */
+#ifdef PARTICLE_SELF_GRAVITY_USING_FFT_DISK
+                                    if (ShBoxCoord == xz) {
+                                        pD->ix2_GBCFun = obc_fft_Phi_ix2;
+                                    } else {
+                                        ath_error("[bvals_grav_init]: BCFlag_ix2 = 2 not implemented\n");
+                                    }
+#else
                                     ath_error("[bvals_grav_init]: BCFlag_ix2 = 2 not implemented\n");
+#endif
                                     break;
                                     
                                 case 4: /* Periodic */
@@ -625,7 +633,15 @@ void bvals_particle_self_gravity_init(MeshS *pM)
                                     break;
                                     
                                 case 2: /* Outflow */
+#ifdef PARTICLE_SELF_GRAVITY_USING_FFT_DISK
+                                    if (ShBoxCoord == xz) {
+                                        pD->ox2_GBCFun = obc_fft_Phi_ox2;
+                                    } else {
+                                        ath_error("[bvals_grav_init]: BCFlag_ox2 = 2 not implemented\n");
+                                    }
+#else
                                     ath_error("[bvals_grav_init]: BCFlag_ox2 = 2 not implemented\n");
+#endif
                                     break;
                                     
                                 case 4: /* Periodic */

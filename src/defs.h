@@ -23,7 +23,7 @@
 #define CONFIGURE_DATE "Fri Mar  3 17:37:47 MST 2017"
 
 /* Problem generator with which Athena is compiled */
-#define A_PROBLEM "par_strat3d"
+#define A_PROBLEM "parsg_strat2d"
 
 /* HYDRO or MHD */
 #define HYDRO

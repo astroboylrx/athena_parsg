@@ -815,9 +815,6 @@ void selfg_particle_fft_disk_2d(DomainS *pD)
         }
     }
 
-    free_2d_array(Acoeff);
-    free_2d_array(Bcoeff);
-
     return;
 }
 /*----------------------------------------------------------------------------*/

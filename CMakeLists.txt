@@ -17,9 +17,9 @@ target_include_directories(${PROJECT_NAME} PUBLIC /opt/local/include/gcc7)
 set (CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -m64")
 
 if (TURN_ON_MPI)
-    target_compile_options(${PROJECT_NAME} PUBLIC -Wall -DMPI_PARALLEL -O3 -DNDEBUG)
+    target_compile_options(${PROJECT_NAME} PUBLIC -Wall -DMPI_PARALLEL)# -O3 -DNDEBUG)
 else ()
-    target_compile_options(${PROJECT_NAME} PUBLIC -Wall -O3 -DNDEBUG)
+    target_compile_options(${PROJECT_NAME} PUBLIC -Wall)# -O3 -DNDEBUG)
 endif ()
 
 # make compilation more verbose
