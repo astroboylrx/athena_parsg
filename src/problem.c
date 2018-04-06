@@ -1,6 +1,6 @@
 #include "copyright.h"
 /*============================================================================*/
-/*! \file two_particles.c
+/*! \file particle_sphere.c
  *  \brief Problem generator for spherical collapse of
  *   uniform density sphere of particles. Particle Gravity test. */
 /*============================================================================*/
@@ -15,18 +15,17 @@
 #include "globals.h"
 #include "prototypes.h"
 #include "particles/particle.h"
-#include "particles/prototypes.h"
 
 #ifndef PARTICLES
-#error : The two_particles problem requires particles to be enabled.
+#error : The particle_sphere problem requires particles to be enabled.
 #endif /* PARTICLES */
 
 #ifndef ISOTHERMAL
-#error : The two_particles problem requires isothermal equation of state.
+#error : The particle_sphere problem requires isothermal equation of state.
 #endif /* ISOTHERMAL */
 
 #ifdef MHD
-#error: The two_particles problem does not allow MHD
+#error: The particle_sphere problem does not allow MHD
 #endif /* MHD */
 
 /*------------------------ filewide global variables -------------------------*/
@@ -52,14 +51,17 @@ static int property_mybin(const GrainS *gr, const GrainAux *grsub);
 void problem(DomainS *pDomain)
 {
     GridS *pGrid = pDomain->Grid;
-    int i,j,k;
-
+    int i,j,k,ip,jp,kp,ixs,jxs,kxs;
+    int ipert;
+    long p;
+    long iseed = -1; /* Initialize on the first call to ran2 */
+    Real x1,x2,x3,x1l,x1u,x2l,x2u,x3l,x3u,x1p,x2p,x3p;
     Real x1min,x1max,x2min,x2max,x3min,x3max,Lx,Ly,Lz;
-    Real dgas;
-    Real r[2], v[2], J;
+    Real r2,xc,yc,zc,dgas,offset,cell_volume;
+    double rval;
 
     if (pDomain->Nx[2] == 1) {
-        ath_error("[two_particles]: two_particles only works for 3D problem.\n");
+        ath_error("[particle_sphere]: particle_sphere only works for 3D problem.\n");
     }
 
 /* Initialize boxsize */
@@ -77,34 +79,54 @@ void problem(DomainS *pDomain)
 
     Nx = pDomain->Nx[0]; /* used for particle selection function */
 
+/* Ensure a different initial random seed for each process in an MPI calc. */
+    ixs = pGrid->Disp[0];
+    jxs = pGrid->Disp[1];
+    kxs = pGrid->Disp[2];
+    iseed = -1 - (ixs + pDomain->Nx[0]*(jxs + pDomain->Nx[1]*kxs));
+
+/* Read in perturbation mode.  If ipert != 1, no randomization is done.
+ * This is the default. */
+    ipert = par_geti_def("problem","ipert", 0);
+/* Read in offset from grid cell center */
+    offset = par_getd_def("problem","offset",offset);
+
 /* Read initial conditions */
     dgas = par_getd_def("problem","dgas",1.0);
-    radius   = par_getd_def("problem","radius",0.5);
+    xc      = par_getd_def("problem","xc",0.);
+    yc      = par_getd_def("problem","yc",0.);
+    zc      = par_getd_def("problem","zc",0.);
+    radius   = par_getd_def("problem","radius",0.25);
     mratio = par_getd_def("problem","mratio",2.0); /* total mass fraction */
 #ifdef PARTICLE_SELF_GRAVITY
     four_pi_G_par = par_getd_def("problem","four_pi_G_par",1.0);
 #endif
 
     /* particle number */
-//  if (npartypes != 1)
-//    ath_error("[two_particles]: This test only allows ONE particle species!\n");
+    if (npartypes != 1)
+        ath_error("[particle_sphere]: This test only allows ONE particle species!\n");
 
     Npar  = (int)(pow(par_geti("particle","parnumcell"),1.0/3.0));
     Npar3 = Npar*SQR(Npar);
 
-    pGrid->nparticle = 2;
-    grproperty[0].num = 1;
-    grproperty[0].m = 1./(pGrid->dx1*pGrid->dx2*pGrid->dx3);
+    pGrid->nparticle         = Npar3*pGrid->Nx[0]*pGrid->Nx[1]*pGrid->Nx[2];
+    grproperty[0].num = pGrid->nparticle;
+    cell_volume = pGrid->dx1*pGrid->dx2*pGrid->dx3;
+    grproperty[0].m = dgas*mratio/Npar3;//*cell_volume;
+    ath_pout(0, "nimabi, m=%f\n", grproperty[0].m);
+
+    if (pGrid->nparticle+2 > pGrid->arrsize)
+        particle_realloc(pGrid, pGrid->nparticle+2);
 
     /* set the down sampling of the particle list output
      * (by default, output 1 particle per cell)
      */
-    downsamp = 0;
+    downsamp = par_geti_def("problem","downsamp",Npar3);
 
     /* particle stopping time */
     tstop0[0] = par_getd("problem","tstop"); /* in code unit */
     if (par_geti("particle","tsmode") != 3)
-        ath_error("[two_particles]: This test works only for fixed stopping time!\n");
+        ath_error("[particle_sphere]: This test works only for fixed stopping time!\n");
 
 
 /* Now set initial conditions for the gas */
@@ -115,44 +137,98 @@ void problem(DomainS *pDomain)
                 pGrid->U[k][j][i].M1 = 0.;
                 pGrid->U[k][j][i].M2 = 0.;
                 pGrid->U[k][j][i].M3 = 0.;
+            }}}
+
+/* Now set initial conditions for the particles */
+    p = 0;
+    Lx = pGrid->Nx[0]*pGrid->dx1;
+    x1min = pGrid->MinX[0];
+
+    Ly = pGrid->Nx[1]*pGrid->dx2;
+    x2min = pGrid->MinX[1];
+
+    Lz = pGrid->Nx[2]*pGrid->dx3;
+    x3min = pGrid->MinX[2];
+
+    for (k=pGrid->ks; k<=pGrid->ke; k++)
+    {
+        x3l = pGrid->MinX[2] + (k-pGrid->ks)*pGrid->dx3;
+        x3u = pGrid->MinX[2] + (k-pGrid->ks+1.0)*pGrid->dx3;
+
+        for (j=pGrid->js; j<=pGrid->je; j++)
+        {
+            x2l = pGrid->MinX[1] + (j-pGrid->js)*pGrid->dx2;
+            x2u = pGrid->MinX[1] + (j-pGrid->js+1.0)*pGrid->dx2;
+
+            for (i=pGrid->is; i<=pGrid->ie; i++)
+            {
+                x1l = pGrid->MinX[0] + (i-pGrid->is)*pGrid->dx1;
+                x1u = pGrid->MinX[0] + (i-pGrid->is+1.0)*pGrid->dx1;
+
+                cc_pos(pGrid,i,j,k,&x1,&x2,&x3);
+                r2  = sqrt(SQR(x1-xc)+SQR(x2-yc)+SQR(x3-zc));
+
+                if (r2 <= radius)
+                {
+
+                    for (ip=0;ip<Npar;ip++)
+                    {
+                        x1p = x1l+pGrid->dx1/Npar*(ip+0.5);
+
+                        for (jp=0;jp<Npar;jp++)
+                        {
+                            x2p = x2l+pGrid->dx2/Npar*(jp+0.5);
+
+                            for (kp=0;kp<Npar;kp++)
+                            {
+                                x3p = x3l+pGrid->dx3/Npar*(kp+0.5);
+
+                                pGrid->particle[p].property = 0;
+
+/* Randomize the location of the particle in the grid cell
+ * and do not let it be located at the grid cell center */
+                                if (ipert == 1) {
+//                                  rval = 0.75*(ran2(&iseed)-0.5);
+                                    rval = 0.1*(ran2(&iseed)-0.5);
+                                } else {
+                                    rval = offset;
+                                }
+                                if (rval == 0.) rval = offset;
+                                pGrid->particle[p].x1 = x1p+rval*pGrid->dx1;
+
+                                if (ipert == 1) {
+                                    rval = 0.1*(ran2(&iseed)-0.5);
+                                } else {
+                                    rval = offset;
+                                }
+                                if (rval == 0.) rval = offset;
+                                pGrid->particle[p].x2 = x2p+rval*pGrid->dx2;
+
+                                if (ipert == 1) {
+                                    rval = 0.1*(ran2(&iseed)-0.5);
+                                } else {
+                                    rval = offset;
+                                }
+                                if (rval == 0.) rval = offset;
+                                pGrid->particle[p].x3 = x3p+rval*pGrid->dx3;
+
+                                pGrid->particle[p].v1 = 0.0;
+                                pGrid->particle[p].v2 = 0.0;
+
+                                pGrid->particle[p].v3 = 0.0;
+                                pGrid->particle[p].pos = 1; /* grid particle */
+                                pGrid->particle[p].my_id = p;
+#ifdef MPI_PARALLEL
+                                pGrid->particle[p].init_id = myID_Comm_world;
+#endif
+                                p += 1;
+                            }
+                        }
+                    }
+                }
             }
         }
     }
-
-    pGrid->particle[0].property = 0;
-    pGrid->particle[1].property = 0;
-    pGrid->particle[0].pos = 1;
-    pGrid->particle[1].pos = 1;
-    pGrid->particle[0].my_id = 0;
-    pGrid->particle[1].my_id = 1;
-    pGrid->particle[0].x1 =  0.0;
-    pGrid->particle[0].x2 =  0.0;
-    pGrid->particle[0].x3 =  0.0;
-    pGrid->particle[1].x1 =  0.005;
-    pGrid->particle[1].x2 =  0.0;
-    pGrid->particle[1].x3 =  0.0;
-
-    double a = pGrid->particle[1].x1 - pGrid->particle[0].x1;
-    double GRAV = four_pi_G_par / (4.*PI);
-
-    pGrid->particle[0].v1 =  0.0;
-    pGrid->particle[0].v2 =  -sqrt(GRAV * 1. / 2. / a);
-    pGrid->particle[0].v3 =  0.0;
-    pGrid->particle[1].v1 =  0.0;
-    pGrid->particle[1].v2 =  sqrt(GRAV * 1. / 2. / a);
-    pGrid->particle[1].v3 =  0.0;
-
-    FILE *Jp = fopen("J.txt", "w");
-
-    r[0] = pGrid->particle[1].x1 - pGrid->particle[0].x1;
-    r[1] = pGrid->particle[1].x2 - pGrid->particle[0].x2;
-    v[0] = pGrid->particle[1].v1 - pGrid->particle[0].v1;
-    v[1] = pGrid->particle[1].v2 - pGrid->particle[0].v2;
-
-    J = r[0]*v[1] - r[1]*v[0];
-    //ath_pout(0, "%14.6e %14.6e\n", 0.0, J);
-    fprintf(Jp, "%14.6e %14.6e\n", 0.0, J);
-    fclose(Jp);
 
     return;
 }
@@ -177,6 +253,7 @@ void problem_read_restart(MeshS *pM, FILE *fp)
     Nx = pM->Nx[0]; /* used for particle selection function */
     Npar  = (int)(sqrt(par_geti("particle","parnumcell")));
     Npar3 = SQR(Npar)*Npar;
+    downsamp = par_geti_def("problem","downsamp",Npar3);
 
     return;
 }
@@ -216,33 +293,6 @@ void Userforce_particle(Real3Vect *ft, const Real x1, const Real x2, const Real 
 
 void Userwork_in_loop(MeshS *pM)
 {
-    Real3Vect fsg;
-
-    GridS *pG = pM->Domain[0][0].Grid;
-    GrainS *gr = &(pG->particle[0]);
-
-    Real r[2], v[2], J;
-    FILE *Jp = fopen("J.txt", "a");
-
-    //fsg = Get_Force_SG_Direct(pG, gr->x1, gr->x2, gr->x3, 0);
-
-    //printf("fsg_direct[0] = [%e, %e, %e]\n", fsg.x1, fsg.x2, fsg.x3);
-
-    pG->particle[0].x3 = 0.0;
-    pG->particle[1].x3 = 0.0;
-    pG->particle[0].v3 = 0.0;
-    pG->particle[1].v3 = 0.0;
-
-    r[0] = pG->particle[1].x1 - pG->particle[0].x1;
-    r[1] = pG->particle[1].x2 - pG->particle[0].x2;
-    v[0] = pG->particle[1].v1 - pG->particle[0].v1;
-    v[1] = pG->particle[1].v2 - pG->particle[0].v2;
-
-    J = r[0]*v[1] - r[1]*v[0];
-    //ath_pout(0, "%14.6e %14.6e\n", 0.0, J);
-    fprintf(Jp, "%14.6e %14.6e\n", pM->time, J);
-    fclose(Jp);
-
     return;
 }
 

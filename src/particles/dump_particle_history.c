@@ -155,11 +155,11 @@ void dump_particle_history(MeshS *pM, OutputS *pOut)
         gr = &(pG->particle[p]);
         if (gr->pos == 1) /* grid particle */
         {
-#ifdef FEEDBACK
+//#ifdef FEEDBACK
             rho = grproperty[gr->property].m;    /* contribution to total mass */
-#else
-            rho = 1.0;                           /* contribution to total number */
-#endif
+//#else
+            //rho = 1.0;                           /* contribution to total number */
+//#endif
             mhst = 4;
             scal[mhst] += rho;
             mhst++;

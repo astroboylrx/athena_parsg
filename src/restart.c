@@ -342,9 +342,9 @@ void restart_grids(char *res_file, MeshS *pM)
                 
                 fread(&(npartypes),sizeof(int),1,fp);
                 for (i=0; i<npartypes; i++) {          /* particle property list */
-#ifdef FEEDBACK
+//#ifdef FEEDBACK
                     fread(&(grproperty[i].m),sizeof(Real),1,fp);
-#endif
+//#endif
                     fread(&(grproperty[i].rad),sizeof(Real),1,fp);
                     fread(&(grproperty[i].rho),sizeof(Real),1,fp);
                     fread(&(tstop0[i]),sizeof(Real),1,fp);
@@ -781,11 +781,11 @@ void dump_restart(MeshS *pM, OutputS *pout)
                 
                 /* Write out the particle properties */
                 
-#ifdef FEEDBACK
+//#ifdef FEEDBACK
                 nprop = 5;
-#else
-                nprop = 4;
-#endif
+//#else
+                //nprop = 4;
+//#endif
                 fwrite(&(npartypes),sizeof(int),1,fp); /* number of particle types */
                 for (i=0; i<npartypes; i++) {          /* particle property list */
 #ifdef FEEDBACK

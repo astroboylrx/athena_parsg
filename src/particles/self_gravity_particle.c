@@ -115,7 +115,7 @@ Real3Vect Get_Force_SG_Direct(GridS *pG, Real x1, Real x2, Real x3, int nparticl
     while (p<pG->nparticle) {
         if (p != nparticle_root) {
             gr = &(pG->particle[p]);
-            mass = 1.; //grproperty[gr->property].m;
+            mass = grproperty[gr->property].m;
             r3 = pow(sqrt(SQR(gr->x1-x1)+SQR(gr->x2-x2)+SQR(gr->x3-x3)+SQR(soft_length)),3.);
             fg.x1 += GRAV*mass/r3*(gr->x1-x1);
             fg.x2 += GRAV*mass/r3*(gr->x2-x2);

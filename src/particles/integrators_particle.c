@@ -45,6 +45,7 @@
  *============================================================================*/
 void   Delete_Ghost(GridS *pG);
 void   JudgeCrossing(GridS *pG, Real x1, Real x2, Real x3, GrainS *gr);
+static Real3Vect Ftot;
 Real3Vect Get_Drag(GridS *pG, int type, Real x1, Real x2, Real x3,
                    Real v1, Real v2, Real v3, Real3Vect cell1, Real *tstop1);
 Real3Vect Get_Force(GridS *pG, Real x1, Real x2, Real x3,
@@ -70,7 +71,7 @@ void Integrate_Particles(DomainS *pD)
     GrainS *curG, *curP, mygr;    /* pointer of the current working position */
     long p;                       /* particle index */
     Real dv1, dv2, dv3, ts, t1;   /* amount of velocity update, stopping time */
-    Real3Vect cell1;              /* one over dx1, dx2, dx3 */
+    Real3Vect cell1, Ftot;        /* one over dx1, dx2, dx3 */
     
     GridS *pG = pD->Grid;         /* set ptr to Grid */
     
@@ -88,7 +89,8 @@ void Integrate_Particles(DomainS *pD)
     
     /* delete all ghost particles */
     Delete_Ghost(pG);
-    
+
+    Ftot.x1 = 0; Ftot.x2 = 0; Ftot.x3 = 0;
     p = 0;
     while (p<pG->nparticle)
     {/* loop over all particles */
@@ -168,8 +170,8 @@ void Integrate_Particles(DomainS *pD)
     } /* end of the for loop */
     
     /* output the status */
-    ath_pout(0, "In processor %d, there are %ld particles.\n",
-             myID_Comm_world, pG->nparticle);
+    ath_pout(0, "In processor %d, there are %ld particles with Ftot=[%e, %e, %e].\n",
+             myID_Comm_world, pG->nparticle, Ftot.x1, Ftot.x2, Ftot.x3);
     
     return;
 }
@@ -374,6 +376,7 @@ void int_par_semimp(DomainS *pD, GridS *pG, GrainS *curG, Real3Vect cell1,
     //fsg = Get_Force_SG_Direct(pG, curG->x2, curG->x2, curG->x3, p);
 #endif
     //if (p == 0) printf("fsg_fft[0] = [%e, %e, %e]\n", fsg.x1, fsg.x2, fsg.x3);
+    Ftot.x1 += fsg.x1; Ftot.x2 += fsg.x2; Ftot.x3 += fsg.x3;
     
     ft.x1 = fd.x1+fr.x1;
     ft.x2 = fd.x2+fr.x2;
