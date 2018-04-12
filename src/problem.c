@@ -97,7 +97,7 @@ void problem(DomainS *pDomain)
     yc      = par_getd_def("problem","yc",0.);
     zc      = par_getd_def("problem","zc",0.);
     radius   = par_getd_def("problem","radius",0.25);
-    mratio = par_getd_def("problem","mratio",2.0); /* total mass fraction */
+    mratio = par_getd_def("problem","mratio",1.0); /* total mass fraction */
 #ifdef PARTICLE_SELF_GRAVITY
     four_pi_G_par = par_getd_def("problem","four_pi_G_par",1.0);
 #endif
@@ -113,7 +113,6 @@ void problem(DomainS *pDomain)
     grproperty[0].num = pGrid->nparticle;
     cell_volume = pGrid->dx1*pGrid->dx2*pGrid->dx3;
     grproperty[0].m = dgas*mratio/Npar3;//*cell_volume;
-    ath_pout(0, "nimabi, m=%f\n", grproperty[0].m);
 
     if (pGrid->nparticle+2 > pGrid->arrsize)
         particle_realloc(pGrid, pGrid->nparticle+2);

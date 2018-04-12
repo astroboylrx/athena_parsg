@@ -54,7 +54,7 @@
 
 /* Particle self-gravity */
 #define PARTICLE_SELF_GRAVITY
-#define PARTICLE_SELF_GRAVITY_USING_FFT_DISK
+#define PARTICLE_SELF_GRAVITY_USING_FFT_OBC
 
 /* implicit cooling */
 #define NO_COOLING

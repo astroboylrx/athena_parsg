@@ -45,7 +45,7 @@
  *============================================================================*/
 void   Delete_Ghost(GridS *pG);
 void   JudgeCrossing(GridS *pG, Real x1, Real x2, Real x3, GrainS *gr);
-static Real3Vect Ftot;
+static Real3Vect Ftot, T, J;
 Real3Vect Get_Drag(GridS *pG, int type, Real x1, Real x2, Real x3,
                    Real v1, Real v2, Real v3, Real3Vect cell1, Real *tstop1);
 Real3Vect Get_Force(GridS *pG, Real x1, Real x2, Real x3,
@@ -71,7 +71,7 @@ void Integrate_Particles(DomainS *pD)
     GrainS *curG, *curP, mygr;    /* pointer of the current working position */
     long p;                       /* particle index */
     Real dv1, dv2, dv3, ts, t1;   /* amount of velocity update, stopping time */
-    Real3Vect cell1, Ftot;        /* one over dx1, dx2, dx3 */
+    Real3Vect cell1;        /* one over dx1, dx2, dx3 */
     
     GridS *pG = pD->Grid;         /* set ptr to Grid */
     
@@ -91,11 +91,16 @@ void Integrate_Particles(DomainS *pD)
     Delete_Ghost(pG);
 
     Ftot.x1 = 0; Ftot.x2 = 0; Ftot.x3 = 0;
+    T.x1 = 0; T.x2 = 0; T.x3 = 0;
+    J.x1 = 0; J.x2 = 0; J.x3 = 0;
     p = 0;
     while (p<pG->nparticle)
     {/* loop over all particles */
         curG = &(pG->particle[p]);
-        
+        J.x1 += curG->x2*curG->v3-curG->x3*curG->v2;
+        J.x2 += curG->x3*curG->v1-curG->x1*curG->v3;
+        J.x3 += curG->x1*curG->v2-curG->x2*curG->v1;
+
         /* Step 1: Calculate velocity update */
         switch(grproperty[curG->property].integrator)
         {
@@ -168,10 +173,32 @@ void Integrate_Particles(DomainS *pD)
         //    }
         
     } /* end of the for loop */
-    
+#ifdef MPI_PARALLEL
+    Real3Vect myFtot; myFtot.x1 = 0; myFtot.x2 = 0; myFtot.x3 = 0;
+    MPI_Allreduce(&Ftot.x1, &myFtot.x1, 1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
+    MPI_Allreduce(&Ftot.x2, &myFtot.x2, 1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
+    MPI_Allreduce(&Ftot.x3, &myFtot.x3, 1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
+    Ftot.x1 = myFtot.x1; Ftot.x2 = myFtot.x2; Ftot.x3 = myFtot.x3;
+
+    Real3Vect myJ; myJ.x1 = 0; myJ.x2 = 0; myJ.x3 = 0;
+    MPI_Allreduce(&J.x1, &myJ.x1, 1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
+    MPI_Allreduce(&J.x2, &myJ.x2, 1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
+    MPI_Allreduce(&J.x3, &myJ.x3, 1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
+    J.x1 = myJ.x1; J.x2 = myJ.x2; J.x3 = myJ.x3;
+
+    Real3Vect myT; myT.x1 = 0; myT.x2 = 0; myT.x3 = 0;
+    MPI_Allreduce(&T.x1, &myT.x1, 1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
+    MPI_Allreduce(&T.x2, &myT.x2, 1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
+    MPI_Allreduce(&T.x3, &myT.x3, 1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
+    T.x1 = myT.x1; T.x2 = myT.x2; T.x3 = myT.x3;
+#endif
+
     /* output the status */
-    ath_pout(0, "In processor %d, there are %ld particles with Ftot=[%e, %e, %e].\n",
-             myID_Comm_world, pG->nparticle, Ftot.x1, Ftot.x2, Ftot.x3);
+    //ath_pout(0, "In processor %d, there are %ld particles with Ftot=[%e, %e, %e].\n",
+    //         myID_Comm_world, pG->nparticle, Ftot.x1, Ftot.x2, Ftot.x3);
+    ath_pout(0, "Ftot %e %e %e\n", Ftot.x1, Ftot.x2, Ftot.x3);
+    ath_pout(0, "J %e %e %e\n", J.x1, J.x2, J.x3);
+    ath_pout(0, "T %e %e %e\n", T.x1, T.x2, T.x3);
     
     return;
 }
@@ -377,7 +404,10 @@ void int_par_semimp(DomainS *pD, GridS *pG, GrainS *curG, Real3Vect cell1,
 #endif
     //if (p == 0) printf("fsg_fft[0] = [%e, %e, %e]\n", fsg.x1, fsg.x2, fsg.x3);
     Ftot.x1 += fsg.x1; Ftot.x2 += fsg.x2; Ftot.x3 += fsg.x3;
-    
+    T.x1 += curG->x2*fsg.x3-curG->x3*fsg.x2;
+    T.x2 += curG->x3*fsg.x1-curG->x1*fsg.x3;
+    T.x3 += curG->x1*fsg.x2-curG->x2*fsg.x1;
+
     ft.x1 = fd.x1+fr.x1;
     ft.x2 = fd.x2+fr.x2;
     ft.x3 = fd.x3+fr.x3;
