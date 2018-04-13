@@ -59,6 +59,7 @@ void problem(DomainS *pDomain)
     Real x1min,x1max,x2min,x2max,x3min,x3max,Lx,Ly,Lz;
     Real r2,xc,yc,zc,dgas,offset,cell_volume;
     double rval;
+    Real tff;
 
     if (pDomain->Nx[2] == 1) {
         ath_error("[particle_sphere]: particle_sphere only works for 3D problem.\n");
@@ -90,6 +91,9 @@ void problem(DomainS *pDomain)
     ipert = par_geti_def("problem","ipert", 0);
 /* Read in offset from grid cell center */
     offset = par_getd_def("problem","offset",offset);
+    if (offset > 1) {
+        ath_perr(0, "[particle_sphere]: offset larger than 1 will move particles outside the Domain.\n");
+    }
 
 /* Read initial conditions */
     dgas = par_getd_def("problem","dgas",1.0);
@@ -112,7 +116,13 @@ void problem(DomainS *pDomain)
     pGrid->nparticle         = Npar3*pGrid->Nx[0]*pGrid->Nx[1]*pGrid->Nx[2];
     grproperty[0].num = pGrid->nparticle;
     cell_volume = pGrid->dx1*pGrid->dx2*pGrid->dx3;
-    grproperty[0].m = dgas*mratio/Npar3;//*cell_volume;
+    grproperty[0].m = dgas*mratio/Npar3;//*cell_volume; essentially density
+
+    tff = sqrt(3.*PI/32./(four_pi_G_par/4./PI)/grproperty[0].m);
+
+    Funit = pGrid->nparticle * radius / tff / tff;
+    Junit = pGrid->nparticle * radius * radius / tff;
+    Tunit = pGrid->nparticle * radius * radius / tff / tff;
 
     if (pGrid->nparticle+2 > pGrid->arrsize)
         particle_realloc(pGrid, pGrid->nparticle+2);

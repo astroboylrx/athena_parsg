@@ -56,6 +56,8 @@ int zbc_out;
 Real vshear;
 #endif
 
+Real Funit, Tunit, Junit;
+
 #endif /* PARTICLES */
 
 #else /* MAIN_C */
@@ -99,6 +101,8 @@ extern int zbc_out;
  *  \brief Shear velocity */
 extern Real vshear;
 #endif
+
+extern Real Funit, Tunit, Junit;
 
 #endif /* PARTICLES */
 
