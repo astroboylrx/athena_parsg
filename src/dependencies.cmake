@@ -4,8 +4,10 @@ if (TURN_ON_MPI)
     ## Add MPI support ##
     #####################
 
-    set(MPI_CXX_COMPILER /opt/local/bin/mpicxx)
-    set(MPI_C_COMPILER /opt/local/bin/mpicc)
+    if (APPLE)
+        set(MPI_CXX_COMPILER /opt/local/bin/mpicxx)
+        set(MPI_C_COMPILER /opt/local/bin/mpicc)
+    endif()
 
     find_package(MPI REQUIRED)
 

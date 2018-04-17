@@ -13,7 +13,15 @@ include(src/dependencies.cmake)
 include(src/CMakeLists.txt)
 
 # add MacPorts gcc header path
-target_include_directories(${PROJECT_NAME} PUBLIC /opt/local/include/gcc7)
+if (APPLE)
+    target_include_directories(${PROJECT_NAME} PUBLIC /opt/local/include/gcc7)
+endif()
+if (UNIX AND NOT APPLE)
+    target_include_directories(${PROJECT_NAME} PUBLIC /usr/include)
+    link_directories(/usr/lib/x86_64-linux-gnu /lib/x86_64-linux-gnu)
+    target_link_libraries(${PROJECT_NAME} PUBLIC m)
+endif()
+
 set (CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -m64")
 
 if (TURN_ON_MPI)
