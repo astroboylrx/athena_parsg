@@ -19,7 +19,12 @@ target_sources(${PROJECT_NAME}
 
 
 # Add FFTW3 support
-
-target_include_directories(${PROJECT_NAME} PUBLIC /Users/rixin/Public/Program_Files/local/include)
-target_link_libraries(${PROJECT_NAME} PUBLIC /Users/rixin/Public/Program_Files/local/lib/libfftw3.dylib)
+if (APPLE)
+    target_include_directories(${PROJECT_NAME} PUBLIC /Users/rixin/Public/Program_Files/local/include)
+    target_link_libraries(${PROJECT_NAME} PUBLIC /Users/rixin/Public/Program_Files/local/lib/libfftw3.dylib)
+endif()
+if (UNIX AND NOT APPLE)
+    target_include_directories(${PROJECT_NAME} PUBLIC /usr/include)
+    target_link_libraries(${PROJECT_NAME} PUBLIC /usr/lib/x86_64-linux-gnu/libfftw3.so)
+endif()
 set (CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -lfftw3")
