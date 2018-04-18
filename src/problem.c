@@ -1,24 +1,23 @@
 #include "copyright.h"
 /*============================================================================*/
 /*! \file parsg_strat2d.c
- *  \brief Problem generator for non-linear streaming instability in
+ *  \brief Problem generator for a coupled system of dust-gas in
  *   stratified disks.
  *
- * PURPOSE: Problem generator for non-linear streaming instability in
+ * PURPOSE: Problem generator for a coupled system of dust-gas in
  *   stratified disks. This code works in 2D ONLY. Isothermal eos is assumed,
  *   and the value etavk/iso_sound is fixed. MPI domain decomposition in x is
  *   allowed, but not in z.
  *
  * Perturbation modes:
  *  - ipert = 0: multi-nsh equilibrium
- *  - ipert = 1: white noise within the entire grid
- *  - ipert = 2: non-nsh velocity
+ * -  ipert = 1: white noise within the entire grid
+ * -  ipert = 2: non-nsh velocity*
  *
  *  Must be configured using --enable-shearing-box and --with-eos=isothermal.
  *  FARGO is recommended.
  *
  * Reference:
- *   Johansen & Youdin, 2007, ApJ, 662, 627
  *   Bai & Stone, 2009, in preparation					      */
 /*============================================================================*/
 
@@ -153,7 +152,7 @@ void problem(DomainS *pDomain)
 /* Read initial conditions */
     Omega_0 = par_getd("problem","omega");
     qshear = par_getd_def("problem","qshear",1.5);
-    ipert = par_geti_def("problem","ipert",1);
+    ipert = par_geti_def("problem","ipert",0);
     vsc1 = par_getd_def("problem","vsc1",0.05); /* in unit of iso_sound (N.B.!) */
     vsc2 = par_getd_def("problem","vsc2",0.0);
 
@@ -714,6 +713,7 @@ static Real VertGrav(const Real x1, const Real x2, const Real x3)
  case of the last lower physical zone having an inward
  flow.  All other variables are extrapolated into the
  ghost zones with zero slope.
+ * RL: such a BC will induce unphysical outflow from the very beginning due to CTU
  */
 
 static void strat_ix2(GridS *pG)
@@ -740,7 +740,7 @@ static void strat_ix2(GridS *pG)
 
     for (j=1; j<=nghost; j++) {
         for (i=il; i<=iu; i++) {
-            cc_pos(pG,i,j,ks,&x1,&x2,&x3);
+            cc_pos(pG,i,js-j,ks,&x1,&x2,&x3);
             /* First calculate the effective gas temperature in the last physical zone */
 #ifdef ADIABATIC
             pressjs = pG->U[ks][js][i].E - 0.5*(SQR(pG->U[ks][js][i].M1)
