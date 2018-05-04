@@ -50,7 +50,7 @@
 
 /* Particles */
 #define PARTICLES
-#define FEEDBACK
+//#define FEEDBACK
 
 /* Particle self-gravity */
 #define PARTICLE_SELF_GRAVITY

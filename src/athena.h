@@ -232,9 +232,9 @@ typedef struct GrainAux_s{
 /*! \struct Grain_Property
  *  \brief List of physical grain properties. */
 typedef struct Grain_Property_s{
-#ifdef FEEDBACK
+//#ifdef FEEDBACK
     Real m;		/*!< mass of this type of particle */
-#endif
+//#endif
     Real rad;		/*!< radius of this type of particle (cm) */
     Real rho;		/*!< solid density of this type of particle (g/cm^3) */
     long num;		/*!< number of particles with this property */

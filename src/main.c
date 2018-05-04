@@ -500,6 +500,18 @@ int main(int argc, char *argv[])
     
     ath_pout(0,"\nSetup complete, entering main loop...\n\n");
     ath_pout(0,"cycle=%i time=%e next dt=%e\n",Mesh.nstep, Mesh.time, Mesh.dt);
+
+    particle_to_grid(&Mesh.Domain[0][0], property_all);
+    for (int j = 0; j < 4; j++) {
+        if (myID_Comm_world == j) {
+            for (i = Mesh.Domain[0][0].Grid->is; i <= Mesh.Domain[0][0].Grid->ie; i++) {
+                printf("%20.10e\n",
+                       Mesh.Domain[0][0].Grid->Coup[0][(Mesh.Domain[0][0].Grid->js + Mesh.Domain[0][0].Grid->je) /
+                                                       2][i].grid_d);
+            }
+            MPI_Barrier(MPI_COMM_WORLD);
+        }
+    }
     
     /*--- Step 9. ----------------------------------------------------------------*/
     /* START OF MAIN INTEGRATION LOOP ==============================================

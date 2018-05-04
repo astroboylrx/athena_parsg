@@ -114,11 +114,11 @@ void particle_to_grid(DomainS *pD, PropFun_t par_prop)
                     for (i=i1; i<=i2; i++) {
                         i0 = i-i1;
                         /* interpolate the particles to the grid */
-#ifdef FEEDBACK
+//#ifdef FEEDBACK
                         drho = grproperty[gr->property].m;
-#else
-                        drho = 1.0;
-#endif
+//#else
+//                        drho = 1.0;
+//#endif
                         //            pG->Coup[k][j][i].grid_d  += weight[k0][j0][i0]*drho/cell_volume;
                         pG->Coup[k][j][i].grid_d  += weight[k0][j0][i0]*drho;
                         pG->Coup[k][j][i].grid_v1 += weight[k0][j0][i0]*drho*gr->v1;

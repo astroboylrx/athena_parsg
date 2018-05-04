@@ -53,6 +53,9 @@ int ipert;
 /* domain size variables */
 Real x1min,x1max,x2min,x2max,Lx,Lz,Lg;
 long Npar;
+/* perturbation variables */
+Real amp, kx, kz, s;
+int ipert, nwave;
 /* output variables */
 long ntrack;   /* number of tracer particles */
 long nlis;     /* number of output particles for list output */
@@ -106,12 +109,12 @@ static Real D_FLOOR = 1.e-8;
 void problem(DomainS *pDomain)
 {
     GridS *pGrid = pDomain->Grid;
-    int i,j,js,pt,tsmode;
+    int i,j,js,ip,pt,tsmode;
     long p,q;
-    Real ScaleHg,tsmin,tsmax,tscrit,amin,amax,Hparmin,Hparmax;
+    Real ScaleHg,tstop, paramp, factor2;
     Real *ep,*ScaleHpar,epsum,mratio,pwind,rhoaconv,etavk;
     Real *epsilon,*uxNSH,*uyNSH,**wxNSH,**wyNSH;
-    Real rhog,h,x1,x2,x3,t,x1p,x2p,x3p,zmin,zmax,dx2_1,b;
+    Real rho0,rhog,h,x1,x2,x3,t,x1p,x2p,x3p,zmin,zmax,dx2_1,b,x1l;
     Real dVol,mtot=0.0,my_mtot;
     long int iseed = myID_Comm_world; /* Initialize on the first call to ran2 */
 
@@ -133,8 +136,8 @@ void problem(DomainS *pDomain)
 #endif
 
 /* Initialize boxsize */
-    x1min = pGrid->MinX[0];
-    x1max = pGrid->MaxX[0];
+    x1min = par_getd("domain1","x1min");
+    x1max = par_getd("domain1","x1max");
     Lx = x1max - x1min;
 
     x2min = par_getd("domain1","x2min");
@@ -150,11 +153,15 @@ void problem(DomainS *pDomain)
     zbtm = x2min;
 
 /* Read initial conditions */
+    rho0 = 1.0;
     Omega_0 = par_getd("problem","omega");
     qshear = par_getd_def("problem","qshear",1.5);
-    ipert = par_geti_def("problem","ipert",0);
+    amp = par_getd_def("problem","amp",0.0);
+    nwave = par_getd_def("problem","nwave",1);
+    ipert = par_geti_def("problem","ipert",1);
     vsc1 = par_getd_def("problem","vsc1",0.05); /* in unit of iso_sound (N.B.!) */
     vsc2 = par_getd_def("problem","vsc2",0.0);
+    mratio = par_getd_def("problem","mratio",0.1); /* total mass fraction */
 
     vsc1 = vsc1 * Iso_csound;
     vsc2 = vsc2 * Iso_csound;
@@ -162,11 +169,13 @@ void problem(DomainS *pDomain)
     ScaleHg = Iso_csound/Omega_0;
 
     /* particle number */
+    if (npartypes != 1)
+        ath_error("[streaming2d]: This test only allows ONE particle species!\n");
+
     Npar  = (long)(par_geti("particle","parnumgrid"));
 
-    pGrid->nparticle = Npar*npartypes;
-    for (i=0; i<npartypes; i++)
-        grproperty[i].num = Npar;
+    pGrid->nparticle = Npar * pGrid->Nx[0];
+    grproperty[0].num = pGrid->nparticle;
 
     if (pGrid->nparticle+2 > pGrid->arrsize)
         particle_realloc(pGrid, pGrid->nparticle+2);
@@ -181,95 +190,21 @@ void problem(DomainS *pDomain)
     uyNSH   = (Real*)calloc_1d_array(pGrid->Nx[1]+1, sizeof(Real));
 
     /* particle stopping time */
-    tsmode = par_geti("particle","tsmode");
-    if (tsmode == 3) {/* fixed stopping time */
-        tsmin = par_getd("problem","tsmin"); /* in code unit */
-        tsmax = par_getd("problem","tsmax");
-        tscrit= par_getd("problem","tscrit");
+    tstop0[0] = par_getd("problem","tstop"); /* in code unit */
+    if (par_geti("particle","tsmode") != 3)
+        ath_error("[streaming2d]: This test works only for fixed stopping time!\n");
 
-        for (i=0; i<npartypes; i++) {
-            tstop0[i] = tsmin*exp(i*log(tsmax/tsmin)/MAX(npartypes-1,1.0));
-            grproperty[i].rad = tstop0[i];
-            printf("tstop0[%d]=%f, grproperty[%d].rad=%f\n", i, tstop0[i], i, grproperty[i].rad); // RL: add a new line for output
-            /* use fully implicit integrator for well coupled particles */
-            if (tstop0[i] < tscrit) grproperty[i].integrator = 3;
-        }
-    }
-    else {
-        amin = par_getd("problem","amin");
-        amax = par_getd("problem","amax");
+    // convert to line density
+    grproperty[0].m = sqrt(2.0*PI)*ScaleHg/Lz*mratio*pGrid->Nx[0]*pGrid->Nx[1]/pGrid->nparticle;
+    //grproperty[0].m = rho0 * mratio / Npar;
+    ath_pout(-1, "%d: m = %e\n", myID_Comm_world, grproperty[0].m);
 
-        for (i=0; i<npartypes; i++) {
-            grproperty[i].rad = amin * exp(i * log(amax / amin) / MAX(npartypes - 1, 1.0));
-            printf("grproperty[%d].rad=%f\n", i, grproperty[i].rad); // RL: add a printf()
-        }
+    kx = nwave * 2.0*PI/Lx;
+    s = (four_pi_G_par/4./PI) * sqrt(2.0*PI)*mratio * tstop0[0] / (2.*PI/kx);
+    //s = (four_pi_G_par/4./PI) * rho0*mratio*pGrid->dx2 * tstop0[0] / (2.*PI/kx);
+    ath_pout(0, "growth rate = %e\n", s);
 
-        if (tsmode <= 2) {/* Epstein/General regime */
-            /* conversion factor for rhoa */
-            rhoaconv = par_getd_def("problem","rhoaconv",1.0);
-            for (i=0; i<npartypes; i++)
-                grrhoa[i]=grproperty[i].rad*rhoaconv;
-        }
-
-        if (tsmode == 1)  /* General drag formula */
-            alamcoeff = par_getd("problem","alamcoeff");
-    }
-
-    /* particle scale height */
-    Hparmax = par_getd("problem","hparmax"); /* in unit of gas scale height */
-    Hparmin = par_getd("problem","hparmin");
-    for (i=0; i<npartypes; i++) {
-        // RL: basically, the scaling is --> x[i] = x_max * Exp[(-i/(n-1)) * ln(x_max/x_min)], for i from 0 to n-1 --> x[i] < x[i-1]
-        ScaleHpar[i] = Hparmax * exp(-i*log(Hparmax/Hparmin)/MAX(npartypes-1,1.0));
-    }
-
-
-#ifdef FEEDBACK
-    mratio = par_getd_def("problem","mratio",0.0); /* total mass fraction */
-    pwind = par_getd_def("problem","pwind",0.0);   /* power law index */
-    if (mratio < 0.0)
-        ath_error("[parsg_strat2d]: mratio must be positive!\n");
-
-    epsum = 0.0;
-    for (i=0; i<npartypes; i++)
-    {
-        ep[i] = pow(grproperty[i].rad,pwind);
-        epsum += ep[i];
-    }
-
-    for (i=0; i<npartypes; i++)
-    {
-        ep[i] = mratio*ep[i]/epsum;
-        grproperty[i].m = sqrt(2.0*PI)*ScaleHg/Lz*ep[i] * pGrid->Nx[0]*pGrid->Nx[1]/Npar;
-        printf("ScaleHg=%f, Lz=%f, ep[%d]=%f, Npar=%ld, m=%f, ScaleHpar[%d]=%f\n", ScaleHg, Lz, i, ep[i], Npar, grproperty[i].m, i, ScaleHpar[i]); // RL: add a new line for output
-    }
-#else
-    mratio = 0.0;
-  for (i=0; i<npartypes; i++)
-    ep[i] = 0.0;
-#endif
-
-    /* NSH equilibrium */
-    for (j=pGrid->js; j<=pGrid->je+1; j++) {
-
-        h = pGrid->MinX[1] + (j-pGrid->js)*pGrid->dx2;
-        q = j - js;
-        etavk = fabs(vsc1+vsc2*SQR(h));
-
-        for (i=0; i<npartypes; i++) {
-            // RL: as long as Lz >> ScaleHpar[i]*ScaleHg, erf(...) ~ 1
-            epsilon[i] = ep[i]/ScaleHpar[i]/erf(Lz/(sqrt(8.0)*ScaleHpar[i]*ScaleHg))*
-                         exp(-0.5*SQR(h/ScaleHg)*(SQR(1.0/ScaleHpar[i])-1.0));
-
-            if (tsmode != 3)
-                tstop0[i] = get_ts(pGrid,i,exp(-0.5*SQR(h/ScaleHg)),Iso_csound,etavk);
-        }
-
-        MultiNSH(npartypes, tstop0, epsilon, etavk,
-                 &uxNSH[q], &uyNSH[q], wxNSH[q], wyNSH[q]);
-    }
-
-/* Now set initial conditions for the gas */
+    /* Now set initial conditions for the gas */
     for (j=pGrid->js; j<=pGrid->je; j++) {
         for (i=pGrid->is; i<=pGrid->ie; i++) {
             cc_pos(pGrid,i,j,pGrid->ks,&x1,&x2,&x3);
@@ -290,56 +225,54 @@ void problem(DomainS *pDomain)
             pGrid->U[pGrid->ks][j][i].M3 -= qshear*rhog*Omega_0*x1;
 #endif
 
-        }}
+        }
+    }
 
-/* Now set initial conditions for the particles */
+    /* Now set initial conditions for the particles */
     p = 0;
     dx2_1 = 1.0/pGrid->dx2;
-    x3p = 0.5*(pGrid->MinX[2]+pGrid->MaxX[2]);
-    zmin = pGrid->MinX[1];
-    zmax = pGrid->MaxX[1];
 
-    for (q=0; q<Npar; q++) {
+    Lx = pGrid->Nx[0]*pGrid->dx1;
+    x1min = pGrid->MinX[0];
 
-        for (pt=0; pt<npartypes; pt++) {
+    Lz = pGrid->Nx[1]*pGrid->dx2;
+    x2min = pGrid->MinX[1];
 
-            x1p = x1min + Lx*ran2(&iseed);
-            x2p = ScaleHpar[pt]*ScaleHg*Normal(&iseed);
-            while ((x2p >= zmax) || (x2p < zmin))
-                x2p = ScaleHpar[pt]*ScaleHg*Normal(&iseed);
+    for (i=pGrid->is; i<=pGrid->ie; i++) {
+        x1l = pGrid->MinX[0] + (i - pGrid->is) * pGrid->dx1;
 
-            pGrid->particle[p].property = pt;
-            pGrid->particle[p].x1 = x1p;
-            pGrid->particle[p].x2 = x2p;
-            pGrid->particle[p].x3 = x3p;
+        for (ip = 0; ip < Npar; ip++) {
+            x1p = x1l + pGrid->dx1 / Npar * (ip + 0.5);
+
+            pGrid->particle[p].x1 = x1p - amp * sin(kx * x1p) / kx;
+            pGrid->particle[p].x2 = 0.0;
+            pGrid->particle[p].x3 = 0.0;
 
             if (ipert != 1) {/* NSH velocity */
 
-                cellj(pGrid, x2p, dx2_1, &j, &b);
+                cellj(pGrid, 0.0, dx2_1, &j, &b);
                 j = j-pGrid->js;  b = b - pGrid->js;
 
                 pGrid->particle[p].v1 = (j+1-b)*wxNSH[j][pt]+(b-j)*wxNSH[j+1][pt];
                 pGrid->particle[p].v3 = (j+1-b)*wyNSH[j][pt]+(b-j)*wyNSH[j+1][pt];
-
             } else {
 
                 pGrid->particle[p].v1 = 0.0;
                 pGrid->particle[p].v3 = vsc1+vsc2*SQR(x2p);
-
             }
-
             pGrid->particle[p].v2 = 0.0;
 #ifndef FARGO
             pGrid->particle[p].v3 -= qshear*Omega_0*x1p;
 #endif
-
             pGrid->particle[p].pos = 1; /* grid particle */
             pGrid->particle[p].my_id = p;
 #ifdef MPI_PARALLEL
             pGrid->particle[p].init_id = myID_Comm_world;
 #endif
-            p++;
-        }}
+
+            p += 1;
+        }
+    }
 
     /* enroll gravitational potential function, shearing sheet BC functions */
     StaticGravPot = VertGrav;
@@ -762,7 +695,7 @@ static void strat_ix2(GridS *pG)
             } else {
                 pG->U[ks][js-j][i].M2 = pG->U[ks][js][i].M2/pG->U[ks][js][i].d*pG->U[ks][js-j][i].d;
             }
-            pG->U[ks][js-j][i].M3 = pG->U[ks][js][i].M3/pG->U[ks][js][i].d*pG->U[ks][js-k][i].d;
+            pG->U[ks][js-j][i].M3 = pG->U[ks][js][i].M3/pG->U[ks][js][i].d*pG->U[ks][js-j][i].d;
 #ifdef ADIABATIC
             press = pG->U[ks][js-j][i].d*csq;
             pG->U[ks][js-j][i].E = press/Gamma_1
