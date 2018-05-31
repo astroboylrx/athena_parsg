@@ -182,6 +182,7 @@ void dump_history (MeshS *pM, OutputS *pOut);
 void dump_tab_cons(MeshS *pM, OutputS *pOut);
 void dump_tab_prim(MeshS *pM, OutputS *pOut);
 void dump_vtk     (MeshS *pM, OutputS *pOut);
+void dump_dvtk    (MeshS *pM, OutputS *pOut);
 
 /*----------------------------------------------------------------------------*/
 /* par.c */

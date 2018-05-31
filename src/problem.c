@@ -195,13 +195,13 @@ void problem(DomainS *pDomain)
         ath_error("[streaming2d]: This test works only for fixed stopping time!\n");
 
     // convert to line density
-    grproperty[0].m = sqrt(2.0*PI)*ScaleHg/Lz*mratio*pGrid->Nx[0]*pGrid->Nx[1]/pGrid->nparticle;
-    //grproperty[0].m = rho0 * mratio / Npar;
+    //grproperty[0].m = sqrt(2.0*PI)*ScaleHg/Lz*mratio*pGrid->Nx[0]*pGrid->Nx[1]/pGrid->nparticle;
+    grproperty[0].m = rho0 * mratio / Npar;
     ath_pout(-1, "%d: m = %e\n", myID_Comm_world, grproperty[0].m);
 
     kx = nwave * 2.0*PI/Lx;
-    s = (four_pi_G_par/4./PI) * sqrt(2.0*PI)*mratio * tstop0[0] / (2.*PI/kx);
-    //s = (four_pi_G_par/4./PI) * rho0*mratio*pGrid->dx2 * tstop0[0] / (2.*PI/kx);
+    //s = (four_pi_G_par/4./PI) * sqrt(2.0*PI)*mratio * tstop0[0] / (2.*PI/kx);
+    s = (four_pi_G_par/4./PI) * rho0*mratio*pGrid->dx2 * tstop0[0] / (2.*PI/kx);
     ath_pout(0, "growth rate = %e\n", s);
 
     /* Now set initial conditions for the gas */
@@ -209,7 +209,7 @@ void problem(DomainS *pDomain)
         for (i=pGrid->is; i<=pGrid->ie; i++) {
             cc_pos(pGrid,i,j,pGrid->ks,&x1,&x2,&x3);
 
-            rhog = exp(-0.5*SQR(x2/ScaleHg));
+            rhog = rho0; // exp(-0.5*SQR(x2/ScaleHg));
             pGrid->U[pGrid->ks][j][i].d = rhog;
 
             if (ipert != 1) {/* NSH velocity */
@@ -275,7 +275,7 @@ void problem(DomainS *pDomain)
     }
 
     /* enroll gravitational potential function, shearing sheet BC functions */
-    StaticGravPot = VertGrav;
+    //StaticGravPot = VertGrav;
     ShearingBoxPot = UnstratifiedDisk;
 
     /* Enroll vertically stratified outflow boundaries */
@@ -296,7 +296,7 @@ void problem(DomainS *pDomain)
     /* set the number of particles to keep track of */
     ntrack = par_geti_def("problem","ntrack",2000);
 
-    /* set the threshold particle density */
+    /* set the threshold particle density for output selector */
     dpar_thresh = par_geti_def("problem","dpar_thresh",10.0);
 
     /* Calculate total mass on mesh */
@@ -576,7 +576,8 @@ void Userwork_in_loop(MeshS *pM)
             }
         }
     }
-    return;
+
+
 }
 
 /*---------------------------------------------------------------------------
