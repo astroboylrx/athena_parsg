@@ -53,6 +53,8 @@ int ipert;
 /* domain size variables */
 Real x1min,x1max,x2min,x2max,Lx,Lz,Lg;
 long Npar;
+/* eigen vector */
+Real Rewx, Imwx, Rewy, Imwy;
 /* perturbation variables */
 Real amp, kx, kz, s;
 int ipert, nwave;
@@ -112,7 +114,7 @@ void problem(DomainS *pDomain)
     int i,j,js,ip,pt,tsmode;
     long p,q;
     Real ScaleHg,tstop, paramp, factor2;
-    Real *ep,*ScaleHpar,epsum,mratio,pwind,rhoaconv,etavk;
+    Real *ep,*ScaleHpar,epsum,Z,pwind,rhoaconv,etavk;
     Real *epsilon,*uxNSH,*uyNSH,**wxNSH,**wyNSH;
     Real rho0,rhog,h,x1,x2,x3,t,x1p,x2p,x3p,zmin,zmax,dx2_1,b,x1l;
     Real dVol,mtot=0.0,my_mtot;
@@ -161,12 +163,12 @@ void problem(DomainS *pDomain)
     ipert = par_geti_def("problem","ipert",1);
     vsc1 = par_getd_def("problem","vsc1",0.05); /* in unit of iso_sound (N.B.!) */
     vsc2 = par_getd_def("problem","vsc2",0.0);
-    mratio = par_getd_def("problem","mratio",0.1); /* total mass fraction */
+    Z = par_getd_def("problem","Z",0.1); /* total mass fraction */
 
     vsc1 = vsc1 * Iso_csound;
     vsc2 = vsc2 * Iso_csound;
 
-    ScaleHg = Iso_csound/Omega_0;
+    ScaleHg = Iso_csound/Omega_0; // just 1
 
     /* particle number */
     if (npartypes != 1)
@@ -194,15 +196,23 @@ void problem(DomainS *pDomain)
     if (par_geti("particle","tsmode") != 3)
         ath_error("[streaming2d]: This test works only for fixed stopping time!\n");
 
-    // convert to line density
-    //grproperty[0].m = sqrt(2.0*PI)*ScaleHg/Lz*mratio*pGrid->Nx[0]*pGrid->Nx[1]/pGrid->nparticle;
-    grproperty[0].m = rho0 * mratio / Npar;
-    ath_pout(-1, "%d: m = %e\n", myID_Comm_world, grproperty[0].m);
+    // amp = amp * Z*sqrt(2*PI); // RL: not necessary
 
-    kx = nwave * 2.0*PI/Lx;
-    //s = (four_pi_G_par/4./PI) * sqrt(2.0*PI)*mratio * tstop0[0] / (2.*PI/kx);
-    s = (four_pi_G_par/4./PI) * rho0*mratio*pGrid->dx2 * tstop0[0] / (2.*PI/kx);
-    ath_pout(0, "growth rate = %e\n", s);
+    if (ipert == 2) {
+        kx = nwave * 2*PI/Lx; // numbers below from nwave=1, Lx=0.4
+        Rewx = -7.689670935e-19 * amp;
+        Imwx = 5.703286679e-2 * amp;
+        Rewy = -4.073910335e-20 * amp;
+        Imwy = -2.617178154e-3 * amp;
+        s = 8.958701766e-1; // + 4.163336342e-17 * I
+        tstop0[0] = 0.1;
+        Z = 0.5;
+    }
+
+    // convert to line density
+    grproperty[0].m = (Z*sqrt(2.0*PI) / pGrid->nparticle) * pGrid->Nx[0]*pGrid->Nx[1]/Lz; // *Lx/(Lx/Nx) -> *Nx
+
+    ath_pout(0, "%d: m = %e; growth rate = %e\n", myID_Comm_world, grproperty[0].m, s);
 
     /* Now set initial conditions for the gas */
     for (j=pGrid->js; j<=pGrid->je; j++) {
@@ -212,10 +222,10 @@ void problem(DomainS *pDomain)
             rhog = rho0; // exp(-0.5*SQR(x2/ScaleHg));
             pGrid->U[pGrid->ks][j][i].d = rhog;
 
-            if (ipert != 1) {/* NSH velocity */
+            if (ipert == 0) {/* NSH velocity */
                 pGrid->U[pGrid->ks][j][i].M1 = 0.5*rhog*(uxNSH[j-js]+uxNSH[j-js+1]);
                 pGrid->U[pGrid->ks][j][i].M3 = 0.5*rhog*(uyNSH[j-js]+uyNSH[j-js+1]);
-            } else {
+            } else if (ipert >= 1) {
                 pGrid->U[pGrid->ks][j][i].M1 = 0.0;
                 pGrid->U[pGrid->ks][j][i].M3 = 0.0;
             }
@@ -248,17 +258,18 @@ void problem(DomainS *pDomain)
             pGrid->particle[p].x2 = 0.0;
             pGrid->particle[p].x3 = 0.0;
 
-            if (ipert != 1) {/* NSH velocity */
-
+            if (ipert == 0) {/* NSH velocity */
                 cellj(pGrid, 0.0, dx2_1, &j, &b);
                 j = j-pGrid->js;  b = b - pGrid->js;
 
                 pGrid->particle[p].v1 = (j+1-b)*wxNSH[j][pt]+(b-j)*wxNSH[j+1][pt];
                 pGrid->particle[p].v3 = (j+1-b)*wyNSH[j][pt]+(b-j)*wyNSH[j+1][pt];
-            } else {
-
+            } else if (ipert == 1) {
                 pGrid->particle[p].v1 = 0.0;
                 pGrid->particle[p].v3 = vsc1+vsc2*SQR(x2p);
+            } else if (ipert == 2) {
+                pGrid->particle[p].v1 = Rewx * cos(kx * x1p) - Imwx * sin(kx * x1p);
+                pGrid->particle[p].v3 = Rewy * cos(kx * x1p) - Imwy * sin(kx * x1p);
             }
             pGrid->particle[p].v2 = 0.0;
 #ifndef FARGO
