@@ -1,24 +1,22 @@
 #include "copyright.h"
 /*============================================================================*/
 /*! \file parsg_strat2d.c
- *  \brief Problem generator for a coupled system of dust-gas in
- *   stratified disks.
+ *  \brief Problem generator for the secular radial collapse of dust under the
+ *   influence of gas drag
  *
- * PURPOSE: Problem generator for a coupled system of dust-gas in
- *   stratified disks. This code works in 2D ONLY. Isothermal eos is assumed,
- *   and the value etavk/iso_sound is fixed. MPI domain decomposition in x is
- *   allowed, but not in z.
+ * PURPOSE: Problem generator for the secular radial collapse of dust under the
+ *   influence of gas drag. This code works in 2D ONLY. MPI domain decomposition
+ *   in x is allowed, but not in z.
  *
  * Perturbation modes:
- *  - ipert = 0: multi-nsh equilibrium
- * -  ipert = 1: white noise within the entire grid
- * -  ipert = 2: non-nsh velocity*
+ * -  ipert = 1: zero velocities with gas in pure Keplerian shear
+ * -  ipert = 2: seeded perturbation according to eigen-vectors
  *
  *  Must be configured using --enable-shearing-box and --with-eos=isothermal.
  *  FARGO is recommended.
  *
  * Reference:
- *   Bai & Stone, 2009, in preparation					      */
+ *   Youdin, 2011                                                             */
 /*============================================================================*/
 
 #include <float.h>
@@ -78,8 +76,6 @@ double ran2(long int *idum);
 double Normal(long int *idum);
 Real Erf(Real z);
 
-void MultiNSH(int n, Real *tstop, Real *mratio, Real etavk,
-              Real *uxNSH, Real *uyNSH,  Real *wxNSH, Real *wyNSH);
 static Real hst_rho_Vx_dVy(const GridS *pG,const int i,const int j,const int k);
 static Real UnstratifiedDisk(const Real x1, const Real x2, const Real x3);
 static Real VertGrav(const Real x1, const Real x2, const Real x3);
@@ -115,7 +111,6 @@ void problem(DomainS *pDomain)
     long p,q;
     Real ScaleHg,tstop, paramp, factor2;
     Real *ep,*ScaleHpar,epsum,Z,pwind,rhoaconv,etavk;
-    Real *epsilon,*uxNSH,*uyNSH,**wxNSH,**wyNSH;
     Real rho0,rhog,h,x1,x2,x3,t,x1p,x2p,x3p,zmin,zmax,dx2_1,b,x1l;
     Real dVol,mtot=0.0,my_mtot;
     long int iseed = myID_Comm_world; /* Initialize on the first call to ran2 */
@@ -160,8 +155,8 @@ void problem(DomainS *pDomain)
     qshear = par_getd_def("problem","qshear",1.5);
     amp = par_getd_def("problem","amp",0.0);
     nwave = par_getd_def("problem","nwave",1);
-    ipert = par_geti_def("problem","ipert",1);
-    vsc1 = par_getd_def("problem","vsc1",0.05); /* in unit of iso_sound (N.B.!) */
+    ipert = par_geti_def("problem","ipert",2);
+    vsc1 = par_getd_def("problem","vsc1",0.0); /* in unit of iso_sound (N.B.!) */
     vsc2 = par_getd_def("problem","vsc2",0.0);
     Z = par_getd_def("problem","Z",0.1); /* total mass fraction */
 
@@ -184,12 +179,6 @@ void problem(DomainS *pDomain)
 
     ep = (Real*)calloc_1d_array(npartypes, sizeof(Real));
     ScaleHpar = (Real*)calloc_1d_array(npartypes, sizeof(Real));
-
-    epsilon = (Real*)calloc_1d_array(npartypes, sizeof(Real));
-    wxNSH   = (Real**)calloc_2d_array(pGrid->Nx[1]+1, npartypes,sizeof(Real));
-    wyNSH   = (Real**)calloc_2d_array(pGrid->Nx[1]+1, npartypes,sizeof(Real));
-    uxNSH   = (Real*)calloc_1d_array(pGrid->Nx[1]+1, sizeof(Real));
-    uyNSH   = (Real*)calloc_1d_array(pGrid->Nx[1]+1, sizeof(Real));
 
     /* particle stopping time */
     tstop0[0] = par_getd("problem","tstop"); /* in code unit */
@@ -222,10 +211,7 @@ void problem(DomainS *pDomain)
             rhog = rho0; // exp(-0.5*SQR(x2/ScaleHg));
             pGrid->U[pGrid->ks][j][i].d = rhog;
 
-            if (ipert == 0) {/* NSH velocity */
-                pGrid->U[pGrid->ks][j][i].M1 = 0.5*rhog*(uxNSH[j-js]+uxNSH[j-js+1]);
-                pGrid->U[pGrid->ks][j][i].M3 = 0.5*rhog*(uyNSH[j-js]+uyNSH[j-js+1]);
-            } else if (ipert >= 1) {
+            if (ipert >= 1) {
                 pGrid->U[pGrid->ks][j][i].M1 = 0.0;
                 pGrid->U[pGrid->ks][j][i].M3 = 0.0;
             }
@@ -258,13 +244,7 @@ void problem(DomainS *pDomain)
             pGrid->particle[p].x2 = 0.0;
             pGrid->particle[p].x3 = 0.0;
 
-            if (ipert == 0) {/* NSH velocity */
-                cellj(pGrid, 0.0, dx2_1, &j, &b);
-                j = j-pGrid->js;  b = b - pGrid->js;
-
-                pGrid->particle[p].v1 = (j+1-b)*wxNSH[j][pt]+(b-j)*wxNSH[j+1][pt];
-                pGrid->particle[p].v3 = (j+1-b)*wyNSH[j][pt]+(b-j)*wyNSH[j+1][pt];
-            } else if (ipert == 1) {
+            if (ipert == 1) {
                 pGrid->particle[p].v1 = 0.0;
                 pGrid->particle[p].v3 = vsc1+vsc2*SQR(x2p);
             } else if (ipert == 2) {
@@ -286,7 +266,7 @@ void problem(DomainS *pDomain)
     }
 
     /* enroll gravitational potential function, shearing sheet BC functions */
-    //StaticGravPot = VertGrav;
+    StaticGravPot = VertGrav;
     ShearingBoxPot = UnstratifiedDisk;
 
     /* Enroll vertically stratified outflow boundaries */
@@ -342,11 +322,7 @@ void problem(DomainS *pDomain)
 
     /* finalize */
     free(ep);  free(ScaleHpar);
-    free(epsilon);
-    free_2d_array(wxNSH);  free_2d_array(wyNSH);
-    free(uxNSH);           free(uyNSH);
 
-    return;
 }
 
 /*==============================================================================
@@ -384,7 +360,7 @@ void problem_read_restart(MeshS *pM, FILE *fp)
 
     Omega_0 = par_getd("problem","omega");
     qshear = par_getd_def("problem","qshear",1.5);
-    ipert = par_geti_def("problem","ipert",1);
+    ipert = par_geti_def("problem","ipert",2);
 
     x1min = pG->MinX[0];
     x1max = pG->MaxX[0];
@@ -400,7 +376,7 @@ void problem_read_restart(MeshS *pM, FILE *fp)
 
     Lg = nghost*pG->dx2; /* size of the ghost zone */
 
-    vsc1 = par_getd_def("problem","vsc1",0.05); /* in unit of iso_sound (N.B.!) */
+    vsc1 = par_getd_def("problem","vsc1",0.0); /* in unit of iso_sound (N.B.!) */
     vsc2 = par_getd_def("problem","vsc2",0.0);
 
     vsc1 = vsc1 * Iso_csound;
@@ -438,8 +414,7 @@ void problem_read_restart(MeshS *pM, FILE *fp)
 
     if(myID_Comm_world==0){  /* I'm the parent */
 
-        dVol = (pD->MaxX[0]-pD->MinX[0])
-               *(pD->MaxX[1]-pD->MinX[1])*(pD->MaxX[2]-pD->MinX[2]);
+        dVol = (pD->MaxX[0]-pD->MinX[0])*(pD->MaxX[1]-pD->MinX[1]);
         my_mtot /= dVol;
 
         /* calculate the mass conversion ratio */
