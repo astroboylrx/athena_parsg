@@ -292,6 +292,13 @@ void init_output(MeshS *pM)
 #endif
                 goto add_it;
             }
+            else if (strcmp(fmt,"dvtk")==0){
+                new_out.out_fun = dump_dvtk;
+#ifdef PARTICLES
+                new_out.out_pargrid = 1; /* bin particles */
+#endif
+                goto add_it;
+            }
 #ifdef PARTICLES
             else if (strcmp(fmt,"lis")==0){ /* dump particle list */
                 new_out.out_fun = dump_particle_binary;
