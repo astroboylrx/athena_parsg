@@ -204,7 +204,8 @@ void init_grid(MeshS *pM)
                 
                 pG->Phi_old = (Real***)calloc_3d_array(n3z, n2z, n1z, sizeof(Real));
                 if (pG->Phi_old == NULL) goto on_error10;
-                
+#endif /* SELF_GRAVITY */
+#if defined(SELF_GRAVITY) || defined(PARTICLE_SELF_GRAVITY_ON_GAS)
                 pG->x1MassFlux = (Real***)calloc_3d_array(n3z, n2z, n1z, sizeof(Real));
                 if (pG->x1MassFlux == NULL) goto on_error11;
                 
@@ -213,7 +214,7 @@ void init_grid(MeshS *pM)
                 
                 pG->x3MassFlux = (Real***)calloc_3d_array(n3z, n2z, n1z, sizeof(Real));
                 if (pG->x3MassFlux == NULL) goto on_error13;
-#endif /* SELF_GRAVITY */
+#endif
                 
                 /* Allocate and initialize cylindrical scaling factors */
 #ifdef CYLINDRICAL
@@ -243,6 +244,8 @@ void init_grid(MeshS *pM)
                 if (pG->par_gy == NULL) goto on_error21;
                 pG->par_gz = (Real***)calloc_3d_array(n3z, n2z, n1z, sizeof(Real));
                 if (pG->par_gz == NULL) goto on_error22;
+                pG->par_Phi_old = (Real***)calloc_3d_array(n3z, n2z, n1z, sizeof(Real));
+                if (pG->par_Phi == NULL) goto on_error23;
 #endif
                 
                 /*-- Get IDs of neighboring Grids in Domain communicator ---------------------*/
@@ -1109,6 +1112,8 @@ void init_grid(MeshS *pM)
     /*--- Error messages ---------------------------------------------------------*/
     
 #ifdef PARTICLE_SELF_GRAVITY
+on_error23:
+    free_3d_array(pG->par_Phi_old);
 on_error22:
     free_3d_array(pG->par_gz);
 on_error21:
@@ -1130,13 +1135,15 @@ on_error15:
 on_error14:
     free_1d_array(pG->r);
 #endif
-#ifdef SELF_GRAVITY
+#if defined(SELF_GRAVITY) || defined(PARTICLE_SELF_GRAVITY_ON_GAS)
 on_error13:
     free_3d_array(pG->x3MassFlux);
 on_error12:
     free_3d_array(pG->x2MassFlux);
 on_error11:
     free_3d_array(pG->x1MassFlux);
+#endif
+#ifdef SELF_GRAVITY
 on_error10:
     free_3d_array(pG->Phi_old);
 on_error9:

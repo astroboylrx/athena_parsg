@@ -15,12 +15,13 @@
  *   Calculate_Force_SG()             - calculate the force by differencing potential
  *   interp_force()                   - interpolates force from grid to particle location
  *   distr_mass()                     - maps particle mass to grid density
+ *   selfg_particle_fft_2d_init       - initialzation for periodic self-gravity solver
  *   selfg_particle_fft_3d_init       - initialzation for periodic self-gravity solver
  *   selfg_particle_fft_obc_3d_init   - initialzation for outflow self-gravity solver
  *   selfg_particle_fft_disk_2d_init  - initialzation for disk (x2 outflow) self-gravity solver
  *   selfg_particle_fft_disk_3d_init  - initialzation for disk (x3 outflow) self-gravity solver
  *
- *   Written by Jacob B. Simon						      */
+ *   Written by Jacob B. Simon						                          */
 /*============================================================================*/
 #include <stdio.h>
 #include <stdlib.h>
@@ -53,6 +54,7 @@ static ath_fft_data *work=NULL, *work2=NULL;
  *   Calculate_Force_SG()             - calculate the force by differencing potential
  *   interp_force()                   - interpolates force from grid to particle location
  *   distr_mass()                     - maps particle mass to grid density
+ *   selfg_particle_fft_2d_init       - initialzation for periodic self-gravity solver
  *   selfg_particle_fft_3d_init       - initialzation for periodic self-gravity solver
  *   selfg_particle_fft_obc_3d_init   - initialzation for outflow self-gravity solver
  *====================================================================================*/
@@ -238,6 +240,125 @@ int interp_force(GridS *pG, Real weight[3][3][3], int is, int js, int ks,
 }
 
 #ifdef PARTICLE_SELF_GRAVITY_USING_FFT
+
+/*----------------------------------------------------------------------------*/
+/*! \fn void selfg_particle_fft_2d(DomainS *pD)
+ *  \brief Only works for uniform grid, periodic boundary conditions (NO SHEAR)
+ */
+
+void selfg_particle_fft_2d(DomainS *pD)
+{
+    GridS *pG = (pD->Grid);
+    GrainS *gr;
+    int i, is = pG->is, ie = pG->ie;
+    int j, js = pG->js, je = pG->je;
+    int k, ks = pG->ks, ke = pG->ke;
+
+    Real dx1sq=(pG->dx1*pG->dx1),dx2sq=(pG->dx2*pG->dx2);
+    Real dkx,dky,pcoeff;
+
+    int isw,jsw,ksw;
+    long p;
+    Real weight[3][3][3];
+    Real3Vect cell1;
+
+    /* Here, we map the mass of the particles to a grid density */
+
+    /* convenient expressions */
+    if (pG->Nx[0] > 1)  cell1.x1 = 1.0/pG->dx1;
+    else                cell1.x1 = 0.0;
+
+    if (pG->Nx[1] > 1)  cell1.x2 = 1.0/pG->dx2;
+    else                cell1.x2 = 0.0;
+
+    if (pG->Nx[2] > 1)  cell1.x3 = 1.0/pG->dx3;
+    else                cell1.x3 = 0.0;
+
+    /* initialization */
+    for (k=klp; k<=kup; k++)
+        for (j=jlp; j<=jup; j++)
+            for (i=ilp; i<=iup; i++) {
+                pG->Coup[k][j][i].grid_d = 0.0;
+            }
+
+    for (p=0; p<pG->nparticle; p++)
+    {/* loop over all particles */
+        gr = &(pG->particle[p]);
+
+        /* Get weight */
+        getweight(pG, gr->x1, gr->x2, gr->x3, cell1, weight, &isw, &jsw, &ksw);
+
+        /* Calculate particle density on the grid */
+        distr_mass(pD,grproperty[gr->property].m,weight,isw,jsw,ksw);
+    }
+
+    /* deposit ghost zone values into the boundary zones */
+    exchange_gpcouple(pD, 0);
+
+    /* Copy current potential into old */
+
+    for (j=js-nghost; j<=je+nghost; j++){
+        for (i=is-nghost; i<=ie+nghost; i++){
+            pG->par_Phi_old[ks][j][i] = pG->par_Phi[ks][j][i];
+        }
+    }
+
+    /* Forward FFT of 4\piG*d */
+
+    for (j=js; j<=je; j++){
+        for (i=is; i<=ie; i++){
+            work[F2DI(i-is,j-js,pG->Nx[0],pG->Nx[1])][0] = four_pi_G_par*pG->Coup[ks][j][i].grid_d;
+            work[F2DI(i-is,j-js,pG->Nx[0],pG->Nx[1])][1] = 0.0;
+        }
+    }
+
+    ath_2d_fft(fplan2d, work);
+
+    /* Compute potential in Fourier space.  Multiple loops are used to avoid divide
+     * by zero at i=is,j=js, and to avoid if statement in loop   */
+    /* To compute kx,ky note that indices relative to whole Domain are needed */
+
+    dkx = 2.0*PI/(double)(pD->Nx[0]);
+    dky = 2.0*PI/(double)(pD->Nx[1]);
+
+    if ((pG->Disp[1])==0 && (pG->Disp[0])==0) {
+        work[F2DI(0,0,pG->Nx[0],pG->Nx[1])][0] = 0.0;
+        work[F2DI(0,0,pG->Nx[0],pG->Nx[1])][1] = 0.0;
+    } else {
+        pcoeff = 1.0/(((2.0*cos((pG->Disp[0])*dkx)-2.0)/dx1sq) +
+                      ((2.0*cos((pG->Disp[1])*dky)-2.0)/dx2sq));
+        work[F2DI(0,0,pG->Nx[0],pG->Nx[1])][0] *= pcoeff;
+        work[F2DI(0,0,pG->Nx[0],pG->Nx[1])][1] *= pcoeff;
+    }
+
+    for (j=js+1; j<=je; j++){
+        pcoeff = 1.0/(((2.0*cos((        pG->Disp[0] )*dkx)-2.0)/dx1sq) +
+                      ((2.0*cos(( (j-js)+pG->Disp[1] )*dky)-2.0)/dx2sq));
+        work[F2DI(0,j-js,pG->Nx[0],pG->Nx[1])][0] *= pcoeff;
+        work[F2DI(0,j-js,pG->Nx[0],pG->Nx[1])][1] *= pcoeff;
+    }
+
+    for (i=is+1; i<=ie; i++){
+        for (j=js; j<=je; j++){
+            pcoeff = 1.0/(((2.0*cos(( (i-is)+pG->Disp[0] )*dkx)-2.0)/dx1sq) +
+                          ((2.0*cos(( (j-js)+pG->Disp[1] )*dky)-2.0)/dx2sq));
+            work[F2DI(i-is,j-js,pG->Nx[0],pG->Nx[1])][0] *= pcoeff;
+            work[F2DI(i-is,j-js,pG->Nx[0],pG->Nx[1])][1] *= pcoeff;
+        }
+    }
+
+    /* Backward FFT and set potential in real space */
+
+    ath_2d_fft(bplan2d, work);
+
+    for (j=js; j<=je; j++){
+        for (i=is; i<=ie; i++){
+            pG->par_Phi[ks][j][i] = work[F2DI(i-is,j-js,pG->Nx[0],pG->Nx[1])][0]/bplan2d->gcnt;
+        }
+    }
+
+    return;
+}
 
 /*----------------------------------------------------------------------------*/
 /*! \fn void selfg_particle_fft_3d(DomainS *pD)
@@ -1107,6 +1228,28 @@ void distr_mass(DomainS *pD, Real mass, Real weight[3][3][3], int is, int js, in
 #ifdef PARTICLE_SELF_GRAVITY_USING_FFT
 
 /*----------------------------------------------------------------------------*/
+/*! \fn void selfg_fft_2d_init(MeshS *pM)
+ *  \brief Initializes plans for forward/backward FFTs, and allocates memory
+ *  needed by FFTW.
+ */
+
+void selfg_particle_fft_2d_init(MeshS *pM)
+{
+    DomainS *pD;
+    int nl,nd;
+    for (nl=0; nl<(pM->NLevels); nl++){
+        for (nd=0; nd<(pM->DomainsPerLevel[nl]); nd++){
+            if (pM->Domain[nl][nd].Grid != NULL){
+                pD = (DomainS*)&(pM->Domain[nl][nd]);
+                fplan2d = ath_2d_fft_quick_plan(pD, NULL, ATH_FFT_FORWARD);
+                bplan2d = ath_2d_fft_quick_plan(pD, NULL, ATH_FFT_BACKWARD);
+                work = ath_2d_fft_malloc(fplan2d);
+            }
+        }
+    }
+}
+
+/*----------------------------------------------------------------------------*/
 /*! \fn void selfg_particle_fft_3d_init(MeshS *pM)
  *  \brief Initializes plans for forward/backward FFTs, and allocates memory 
  *  needed by FFTW.
@@ -1226,7 +1369,10 @@ VDFun_t particle_self_gravity_init(MeshS *pM)
 
     switch(dim) {
         case 2:
-
+#ifdef PARTICLE_SELF_GRAVITY_USING_FFT
+            selfg_particle_fft_2d_init(pM);
+            return selfg_particle_fft_2d;
+#endif
 #ifdef PARTICLE_SELF_GRAVITY_USING_FFT_DISK
             selfg_particle_fft_disk_2d_init(pM);
             return selfg_particle_fft_disk_2d;
@@ -1261,5 +1407,491 @@ void particle_self_gravity_destruct(void)
 {
     return;
 }
+
+
+#ifdef PARTICLE_SELF_GRAVITY_ON_GAS
+/*----------------------------------------------------------------------------*/
+/*! \fn void particle_selfg_fc(DomainS *pD)
+ *  \brief Adds flux-correction to make the integration algorithms for the
+ *   source terms in the momentum and energy equations second-order.
+ *
+ *   This
+ *   requires subtracting 1/2 the source terms computed with the old potential,
+ *   and adding 1/2 the source terms computed with the new potential.
+ *
+ *   The source terms for momentum are computed using the divergence of the
+ *   gravitational stress tensor to conserve momentum exactly.
+ *   - dM/dt = -Div(G);   G = (gg - 0.5g^2)/4\piG;   g=-Grad(Phi);
+ *
+ *   The source terms for the energy are added using the mass fluxes at cell
+ *   faces, to improve conservation.
+ *   - S_{E} = -(\rho v)^{n+1/2} Grad{Phi}
+ */
+
+void particle_selfg_fc(DomainS *pD)
+{
+    GridS *pG = (pD->Grid);
+    int i, is = pG->is, ie = pG->ie;
+    int j, js = pG->js, je = pG->je;
+    int k, ks = pG->ks, ke = pG->ke;
+    int dim=0;
+    Real dtodx1 = pG->dt/pG->dx1;
+    Real dtodx2 = pG->dt/pG->dx2;
+    Real dtodx3 = pG->dt/pG->dx3;
+    Real phic,phil,phir,phil_old,phir_old,dphic,dphil,dphir;
+    Real gxl,gxr,gyl,gyr,gzl,gzr;
+    Real flx_m1r,flx_m1l,flx_m2r,flx_m2l,flx_m3r,flx_m3l;
+
+    /* Calculate the dimensions  */
+    if(pG->Nx[0] > 1) dim++;
+    if(pG->Nx[1] > 1) dim++;
+    if(pG->Nx[2] > 1) dim++;
+
+
+    /* The divergence of the gravitational stress tensor depends on the dimensions
+     * of the problem.
+     */
+
+    switch(dim){
+            /*------------------------- 1D problem ---------------------------------------*/
+        case 1:
+
+            /* Step 1 for 1D.  Add fluxes and source terms due to (d/dx1) terms  */
+
+            for (i=is; i<=ie; i++){
+                phic = pG->par_Phi[ks][js][i];
+                phil = 0.5*(pG->par_Phi[ks][js][i-1] + pG->par_Phi[ks][js][i  ]);
+                phir = 0.5*(pG->par_Phi[ks][js][i  ] + pG->par_Phi[ks][js][i+1]);
+                phil_old = 0.5*(pG->par_Phi_old[ks][js][i-1] + pG->par_Phi_old[ks][js][i  ]);
+                phir_old = 0.5*(pG->par_Phi_old[ks][js][i  ] + pG->par_Phi_old[ks][js][i+1]);
+
+                dphic = phic - pG->par_Phi_old[ks][js][i];
+                dphil = phil - phil_old;
+                dphir = phir - phir_old;
+
+                /* momentum fluxes in x1.  gx centered at L and R x1-faces */
+                gxl = (pG->par_Phi[ks][js][i-1] - pG->par_Phi[ks][js][i  ])/(pG->dx1);
+                gxr = (pG->par_Phi[ks][js][i  ] - pG->par_Phi[ks][js][i+1])/(pG->dx1);
+
+                flx_m1l = 0.5*(gxl*gxl)/four_pi_G + grav_mean_rho*phil;
+                flx_m1r = 0.5*(gxr*gxr)/four_pi_G + grav_mean_rho*phir;
+
+                /*  subtract off momentum fluxes from old potential */
+                gxl = (pG->par_Phi_old[ks][js][i-1] - pG->par_Phi_old[ks][js][i  ])/(pG->dx1);
+                gxr = (pG->par_Phi_old[ks][js][i  ] - pG->par_Phi_old[ks][js][i+1])/(pG->dx1);
+
+                flx_m1l -= 0.5*(gxl*gxl)/four_pi_G + grav_mean_rho*phil_old;
+                flx_m1r -= 0.5*(gxr*gxr)/four_pi_G + grav_mean_rho*phir_old;
+
+                /* Update momenta and energy with d/dx1 terms  */
+                pG->U[ks][js][i].M1 -= 0.5*dtodx1*(flx_m1r-flx_m1l);
+#ifndef ISOTHERMAL
+                pG->U[ks][js][i].E -=
+                0.5*dtodx1*(pG->x1MassFlux[ks][js][i  ]*(dphic - dphil) +
+                            pG->x1MassFlux[ks][js][i+1]*(dphir - dphic));
+#endif
+            }
+            break;
+
+            /*------------------------- 2D problem ---------------------------------------*/
+        case 2:
+
+            /* Step 1 for 2D.  Add fluxes and source terms due to (d/dx1) terms  */
+
+            for (j=js; j<=je; j++){
+                for (i=is; i<=ie; i++){
+                    phic = pG->par_Phi[ks][j][i];
+                    phil = 0.5*(pG->par_Phi[ks][j][i-1] + pG->par_Phi[ks][j][i  ]);
+                    phir = 0.5*(pG->par_Phi[ks][j][i  ] + pG->par_Phi[ks][j][i+1]);
+                    phil_old = 0.5*(pG->par_Phi_old[ks][j][i-1] + pG->par_Phi_old[ks][j][i  ]);
+                    phir_old = 0.5*(pG->par_Phi_old[ks][j][i  ] + pG->par_Phi_old[ks][j][i+1]);
+
+                    dphic = phic - pG->par_Phi_old[ks][j][i];
+                    dphil = phil - phil_old;
+                    dphir = phir - phir_old;
+
+                    /*  momentum fluxes in x1.  gx and gy centered at L and R x1-faces */
+                    gxl = (pG->par_Phi[ks][j][i-1] - pG->par_Phi[ks][j][i  ])/(pG->dx1);
+                    gxr = (pG->par_Phi[ks][j][i  ] - pG->par_Phi[ks][j][i+1])/(pG->dx1);
+
+                    gyl = (pG->par_Phi[ks][j-1][i-1] - pG->par_Phi[ks][j+1][i-1]) +
+                    (pG->par_Phi[ks][j-1][i  ] - pG->par_Phi[ks][j+1][i  ]);
+                    gyl *= (0.25/pG->dx2);
+
+                    gyr = (pG->par_Phi[ks][j-1][i  ] - pG->par_Phi[ks][j+1][i  ]) +
+                    (pG->par_Phi[ks][j-1][i+1] - pG->par_Phi[ks][j+1][i+1]);
+                    gyr *= (0.25/pG->dx2);
+
+                    flx_m1l = 0.5*(gxl*gxl-gyl*gyl)/four_pi_G + grav_mean_rho*phil;
+                    flx_m1r = 0.5*(gxr*gxr-gyr*gyr)/four_pi_G + grav_mean_rho*phir;
+
+                    flx_m2l = gxl*gyl/four_pi_G;
+                    flx_m2r = gxr*gyr/four_pi_G;
+
+                    /*  subtract off momentum fluxes from old potential */
+                    gxl = (pG->par_Phi_old[ks][j][i-1] - pG->par_Phi_old[ks][j][i  ])/(pG->dx1);
+                    gxr = (pG->par_Phi_old[ks][j][i  ] - pG->par_Phi_old[ks][j][i+1])/(pG->dx1);
+
+                    gyl = (pG->par_Phi_old[ks][j-1][i-1] - pG->par_Phi_old[ks][j+1][i-1]) +
+                    (pG->par_Phi_old[ks][j-1][i  ] - pG->par_Phi_old[ks][j+1][i  ]);
+                    gyl *= (0.25/pG->dx2);
+
+                    gyr = (pG->par_Phi_old[ks][j-1][i  ] - pG->par_Phi_old[ks][j+1][i  ]) +
+                    (pG->par_Phi_old[ks][j-1][i+1] - pG->par_Phi_old[ks][j+1][i+1]);
+                    gyr *= (0.25/pG->dx2);
+
+                    flx_m1l -= 0.5*(gxl*gxl-gyl*gyl)/four_pi_G + grav_mean_rho*phil_old;
+                    flx_m1r -= 0.5*(gxr*gxr-gyr*gyr)/four_pi_G + grav_mean_rho*phir_old;
+
+                    flx_m2l -= gxl*gyl/four_pi_G;
+                    flx_m2r -= gxr*gyr/four_pi_G;
+
+                    /* Update momenta and energy with d/dx1 terms  */
+                    pG->U[ks][j][i].M1 -= 0.5*dtodx1*(flx_m1r - flx_m1l);
+                    pG->U[ks][j][i].M2 -= 0.5*dtodx1*(flx_m2r - flx_m2l);
+#ifndef ISOTHERMAL
+                    pG->U[ks][j][i].E -=
+                    0.5*dtodx1*(pG->x1MassFlux[ks][j][i  ]*(dphic - dphil) +
+                                pG->x1MassFlux[ks][j][i+1]*(dphir - dphic));
+#endif
+                }
+            }
+
+            /* Step 2 for 2D.  Add fluxes and source terms due to (d/dx2) terms  */
+
+            for (j=js; j<=je; j++){
+                for (i=is; i<=ie; i++){
+                    phic = pG->par_Phi[ks][j][i];
+                    phil = 0.5*(pG->par_Phi[ks][j-1][i] + pG->par_Phi[ks][j  ][i]);
+                    phir = 0.5*(pG->par_Phi[ks][j  ][i] + pG->par_Phi[ks][j+1][i]);
+                    phil_old = 0.5*(pG->par_Phi_old[ks][j-1][i] + pG->par_Phi_old[ks][j  ][i]);
+                    phir_old = 0.5*(pG->par_Phi_old[ks][j  ][i] + pG->par_Phi_old[ks][j+1][i]);
+
+                    dphic = phic - pG->par_Phi[ks][j][i];
+                    dphil = phil - phil_old;
+                    dphir = phir - phir_old;
+
+                    /*  momentum fluxes in x2.  gx and gy centered at L and R x2-faces */
+                    gxl = (pG->par_Phi[ks][j-1][i-1] - pG->par_Phi[ks][j-1][i+1]) +
+                    (pG->par_Phi[ks][j  ][i-1] - pG->par_Phi[ks][j  ][i+1]);
+                    gxl *= (0.25/pG->dx1);
+
+                    gxr = (pG->par_Phi[ks][j  ][i-1] - pG->par_Phi[ks][j  ][i+1]) +
+                    (pG->par_Phi[ks][j+1][i-1] - pG->par_Phi[ks][j+1][i+1]);
+                    gxr *= (0.25/pG->dx1);
+
+                    gyl = (pG->par_Phi[ks][j-1][i] - pG->par_Phi[ks][j  ][i])/(pG->dx2);
+                    gyr = (pG->par_Phi[ks][j  ][i] - pG->par_Phi[ks][j+1][i])/(pG->dx2);
+
+                    flx_m1l = gyl*gxl/four_pi_G;
+                    flx_m1r = gyr*gxr/four_pi_G;
+
+                    flx_m2l = 0.5*(gyl*gyl-gxl*gxl)/four_pi_G + grav_mean_rho*phil;
+                    flx_m2r = 0.5*(gyr*gyr-gxr*gxr)/four_pi_G + grav_mean_rho*phir;
+
+                    /*  subtract off momentum fluxes from old potential */
+                    gxl = (pG->par_Phi_old[ks][j-1][i-1] - pG->par_Phi_old[ks][j-1][i+1]) +
+                    (pG->par_Phi_old[ks][j  ][i-1] - pG->par_Phi_old[ks][j  ][i+1]);
+                    gxl *= (0.25/pG->dx1);
+
+                    gxr = (pG->par_Phi_old[ks][j  ][i-1] - pG->par_Phi_old[ks][j  ][i+1]) +
+                    (pG->par_Phi_old[ks][j+1][i-1] - pG->par_Phi_old[ks][j+1][i+1]);
+                    gxr *= (0.25/pG->dx1);
+
+                    gyl = (pG->par_Phi_old[ks][j-1][i] - pG->par_Phi_old[ks][j  ][i])/(pG->dx2);
+                    gyr = (pG->par_Phi_old[ks][j  ][i] - pG->par_Phi_old[ks][j+1][i])/(pG->dx2);
+
+                    flx_m1l -= gyl*gxl/four_pi_G;
+                    flx_m1r -= gyr*gxr/four_pi_G;
+
+                    flx_m2l -= 0.5*(gyl*gyl-gxl*gxl)/four_pi_G + grav_mean_rho*phil_old;
+                    flx_m2r -= 0.5*(gyr*gyr-gxr*gxr)/four_pi_G + grav_mean_rho*phir_old;
+
+                    /* Update momenta and energy with d/dx2 terms  */
+                    pG->U[ks][j][i].M1 -= 0.5*dtodx2*(flx_m1r - flx_m1l);
+                    pG->U[ks][j][i].M2 -= 0.5*dtodx2*(flx_m2r - flx_m2l);
+#ifndef ISOTHERMAL
+                    pG->U[ks][j][i].E -=
+                    0.5*dtodx2*(pG->x2MassFlux[ks][j  ][i]*(dphic - dphil) +
+                                pG->x2MassFlux[ks][j+1][i]*(dphir - dphic));
+#endif
+                }
+            }
+
+            break;
+
+            /*------------------------- 3D problem ---------------------------------------*/
+        case 3:
+
+            /* Step 1 for 3D.  Add fluxes and source terms due to (d/dx1) terms  */
+            for (k=ks; k<=ke; k++){
+                for (j=js; j<=je; j++){
+                    for (i=is; i<=ie; i++){
+                        phic = pG->par_Phi[k][j][i];
+                        phil = 0.5*(pG->par_Phi[k][j][i-1] + pG->par_Phi[k][j][i  ]);
+                        phir = 0.5*(pG->par_Phi[k][j][i  ] + pG->par_Phi[k][j][i+1]);
+                        phil_old = 0.5*(pG->par_Phi_old[k][j][i-1] + pG->par_Phi_old[k][j][i  ]);
+                        phir_old = 0.5*(pG->par_Phi_old[k][j][i  ] + pG->par_Phi_old[k][j][i+1]);
+
+                        dphic = phic - pG->par_Phi_old[k][j][i];
+                        dphil = phil - phil_old;
+                        dphir = phir - phir_old;
+
+                        /*  momentum fluxes in x1. gx, gy and gz centered at L and R x1-faces */
+                        gxl = (pG->par_Phi[k][j][i-1] - pG->par_Phi[k][j][i  ])/(pG->dx1);
+                        gxr = (pG->par_Phi[k][j][i  ] - pG->par_Phi[k][j][i+1])/(pG->dx1);
+
+                        gyl = (pG->par_Phi[k][j-1][i-1] - pG->par_Phi[k][j+1][i-1]) +
+                        (pG->par_Phi[k][j-1][i  ] - pG->par_Phi[k][j+1][i  ]);
+                        gyl *= (0.25/pG->dx2);
+
+                        gyr = (pG->par_Phi[k][j-1][i  ] - pG->par_Phi[k][j+1][i  ]) +
+                        (pG->par_Phi[k][j-1][i+1] - pG->par_Phi[k][j+1][i+1]);
+                        gyr *= (0.25/pG->dx2);
+
+                        gzl = (pG->par_Phi[k-1][j][i-1] - pG->par_Phi[k+1][j][i-1]) +
+                        (pG->par_Phi[k-1][j][i  ] - pG->par_Phi[k+1][j][i  ]);
+                        gzl *= (0.25/pG->dx3);
+
+                        gzr = (pG->par_Phi[k-1][j][i  ] - pG->par_Phi[k+1][j][i  ]) +
+                        (pG->par_Phi[k-1][j][i+1] - pG->par_Phi[k+1][j][i+1]);
+                        gzr *= (0.25/pG->dx3);
+
+                        flx_m1l = 0.5*(gxl*gxl-gyl*gyl-gzl*gzl)/four_pi_G + grav_mean_rho*phil;
+                        flx_m1r = 0.5*(gxr*gxr-gyr*gyr-gzr*gzr)/four_pi_G + grav_mean_rho*phir;
+
+                        flx_m2l = gxl*gyl/four_pi_G;
+                        flx_m2r = gxr*gyr/four_pi_G;
+
+                        flx_m3l = gxl*gzl/four_pi_G;
+                        flx_m3r = gxr*gzr/four_pi_G;
+
+                        /*  subtract off momentum fluxes from old potential */
+                        gxl = (pG->par_Phi_old[k][j][i-1] - pG->par_Phi_old[k][j][i  ])/(pG->dx1);
+                        gxr = (pG->par_Phi_old[k][j][i  ] - pG->par_Phi_old[k][j][i+1])/(pG->dx1);
+
+                        gyl = (pG->par_Phi_old[k][j-1][i-1] - pG->par_Phi_old[k][j+1][i-1]) +
+                        (pG->par_Phi_old[k][j-1][i  ] - pG->par_Phi_old[k][j+1][i  ]);
+                        gyl *= (0.25/pG->dx2);
+
+                        gyr = (pG->par_Phi_old[k][j-1][i  ] - pG->par_Phi_old[k][j+1][i  ]) +
+                        (pG->par_Phi_old[k][j-1][i+1] - pG->par_Phi_old[k][j+1][i+1]);
+                        gyr *= (0.25/pG->dx2);
+
+                        gzl = (pG->par_Phi_old[k-1][j][i-1] - pG->par_Phi_old[k+1][j][i-1]) +
+                        (pG->par_Phi_old[k-1][j][i  ] - pG->par_Phi_old[k+1][j][i  ]);
+                        gzl *= (0.25/pG->dx3);
+
+                        gzr = (pG->par_Phi_old[k-1][j][i  ] - pG->par_Phi_old[k+1][j][i  ]) +
+                        (pG->par_Phi_old[k-1][j][i+1] - pG->par_Phi_old[k+1][j][i+1]);
+                        gzr *= (0.25/pG->dx3);
+
+                        flx_m1l -= 0.5*(gxl*gxl-gyl*gyl-gzl*gzl)/four_pi_G
+                        + grav_mean_rho*phil_old;
+                        flx_m1r -= 0.5*(gxr*gxr-gyr*gyr-gzr*gzr)/four_pi_G
+                        + grav_mean_rho*phir_old;
+
+                        flx_m2l -= gxl*gyl/four_pi_G;
+                        flx_m2r -= gxr*gyr/four_pi_G;
+
+                        flx_m3l -= gxl*gzl/four_pi_G;
+                        flx_m3r -= gxr*gzr/four_pi_G;
+                        /* Update momenta and energy with d/dx1 terms  */
+                        pG->U[k][j][i].M1 -= 0.5*dtodx1*(flx_m1r - flx_m1l);
+                        pG->U[k][j][i].M2 -= 0.5*dtodx1*(flx_m2r - flx_m2l);
+                        pG->U[k][j][i].M3 -= 0.5*dtodx1*(flx_m3r - flx_m3l);
+
+#ifdef ADIABATIC
+                        pG->U[k][j][i].E -= 0.5*dtodx1*
+                        (pG->x1MassFlux[k][j][i  ]*(dphic - dphil) +
+                         pG->x1MassFlux[k][j][i+1]*(dphir - dphic));
+#endif /* ADIABATIC */
+                    }
+                }}
+
+            /* Step 2 for 3D.  Add fluxes and source terms due to (d/dx2) terms  */
+
+            for (k=ks; k<=ke; k++){
+                for (j=js; j<=je; j++){
+                    for (i=is; i<=ie; i++){
+                        phic = pG->par_Phi[k][j][i];
+                        phil = 0.5*(pG->par_Phi[k][j-1][i] + pG->par_Phi[k][j  ][i]);
+                        phir = 0.5*(pG->par_Phi[k][j  ][i] + pG->par_Phi[k][j+1][i]);
+                        phil_old = 0.5*(pG->par_Phi_old[k][j-1][i] + pG->par_Phi_old[k][j  ][i]);
+                        phir_old = 0.5*(pG->par_Phi_old[k][j  ][i] + pG->par_Phi_old[k][j+1][i]);
+
+                        dphic = phic - pG->par_Phi_old[k][j][i];
+                        dphil = phil - phil_old;
+                        dphir = phir - phir_old;
+
+                        /* gx, gy and gz centered at L and R x2-faces */
+                        gxl = (pG->par_Phi[k][j-1][i-1] - pG->par_Phi[k][j-1][i+1]) +
+                        (pG->par_Phi[k][j  ][i-1] - pG->par_Phi[k][j  ][i+1]);
+                        gxl *= (0.25/pG->dx1);
+
+                        gxr = (pG->par_Phi[k][j  ][i-1] - pG->par_Phi[k][j  ][i+1]) +
+                        (pG->par_Phi[k][j+1][i-1] - pG->par_Phi[k][j+1][i+1]);
+                        gxr *= (0.25/pG->dx1);
+
+                        gyl = (pG->par_Phi[k][j-1][i] - pG->par_Phi[k][j  ][i])/(pG->dx2);
+                        gyr = (pG->par_Phi[k][j  ][i] - pG->par_Phi[k][j+1][i])/(pG->dx2);
+
+                        gzl = (pG->par_Phi[k-1][j-1][i] - pG->par_Phi[k+1][j-1][i]) +
+                        (pG->par_Phi[k-1][j  ][i] - pG->par_Phi[k+1][j  ][i]);
+                        gzl *= (0.25/pG->dx3);
+
+                        gzr = (pG->par_Phi[k-1][j  ][i] - pG->par_Phi[k+1][j  ][i]) +
+                        (pG->par_Phi[k-1][j+1][i] - pG->par_Phi[k+1][j+1][i]);
+                        gzr *= (0.25/pG->dx3);
+
+                        flx_m1l = gyl*gxl/four_pi_G;
+                        flx_m1r = gyr*gxr/four_pi_G;
+
+                        flx_m2l = 0.5*(gyl*gyl-gxl*gxl-gzl*gzl)/four_pi_G + grav_mean_rho*phil;
+                        flx_m2r = 0.5*(gyr*gyr-gxr*gxr-gzr*gzr)/four_pi_G + grav_mean_rho*phir;
+
+                        flx_m3l = gyl*gzl/four_pi_G;
+                        flx_m3r = gyr*gzr/four_pi_G;
+
+                        /*  subtract off momentum fluxes from old potential */
+                        gxl = (pG->par_Phi_old[k][j-1][i-1] - pG->par_Phi_old[k][j-1][i+1]) +
+                        (pG->par_Phi_old[k][j  ][i-1] - pG->par_Phi_old[k][j  ][i+1]);
+                        gxl *= (0.25/pG->dx1);
+
+                        gxr = (pG->par_Phi_old[k][j  ][i-1] - pG->par_Phi_old[k][j  ][i+1]) +
+                        (pG->par_Phi_old[k][j+1][i-1] - pG->par_Phi_old[k][j+1][i+1]);
+                        gxr *= (0.25/pG->dx1);
+
+                        gyl = (pG->par_Phi_old[k][j-1][i] - pG->par_Phi_old[k][j  ][i])/(pG->dx2);
+                        gyr = (pG->par_Phi_old[k][j  ][i] - pG->par_Phi_old[k][j+1][i])/(pG->dx2);
+
+                        gzl = (pG->par_Phi_old[k-1][j-1][i] - pG->par_Phi_old[k+1][j-1][i]) +
+                        (pG->par_Phi_old[k-1][j  ][i] - pG->par_Phi_old[k+1][j  ][i]);
+                        gzl *= (0.25/pG->dx3);
+
+                        gzr = (pG->par_Phi_old[k-1][j  ][i] - pG->par_Phi_old[k+1][j  ][i]) +
+                        (pG->par_Phi_old[k-1][j+1][i] - pG->par_Phi_old[k+1][j+1][i]);
+                        gzr *= (0.25/pG->dx3);
+
+                        flx_m1l -= gyl*gxl/four_pi_G;
+                        flx_m1r -= gyr*gxr/four_pi_G;
+
+                        flx_m2l -= 0.5*(gyl*gyl-gxl*gxl-gzl*gzl)/four_pi_G
+                        + grav_mean_rho*phil_old;
+                        flx_m2r -= 0.5*(gyr*gyr-gxr*gxr-gzr*gzr)/four_pi_G
+                        + grav_mean_rho*phir_old;
+
+                        flx_m3l -= gyl*gzl/four_pi_G;
+                        flx_m3r -= gyr*gzr/four_pi_G;
+
+                        /* Update momenta and energy with d/dx2 terms  */
+                        pG->U[k][j][i].M1 -= 0.5*dtodx2*(flx_m1r - flx_m1l);
+                        pG->U[k][j][i].M2 -= 0.5*dtodx2*(flx_m2r - flx_m2l);
+                        pG->U[k][j][i].M3 -= 0.5*dtodx2*(flx_m3r - flx_m3l);
+
+#ifdef ADIABATIC
+                        pG->U[k][j][i].E -= 0.5*dtodx2*
+                        (pG->x2MassFlux[k][j  ][i]*(dphic - dphil) +
+                         pG->x2MassFlux[k][j+1][i]*(dphir - dphic));
+#endif /* ADIABATIC */
+                    }
+                }}
+
+            /* Step 3 for 3D.  Add fluxes and source terms due to (d/dx3) terms  */
+
+            for (k=ks; k<=ke; k++){
+                for (j=js; j<=je; j++){
+                    for (i=is; i<=ie; i++){
+                        phic = pG->par_Phi[k][j][i];
+                        phil = 0.5*(pG->par_Phi[k-1][j][i] + pG->par_Phi[k  ][j][i]);
+                        phir = 0.5*(pG->par_Phi[k  ][j][i] + pG->par_Phi[k+1][j][i]);
+                        phil_old = 0.5*(pG->par_Phi_old[k-1][j][i] + pG->par_Phi_old[k  ][j][i]);
+                        phir_old = 0.5*(pG->par_Phi_old[k  ][j][i] + pG->par_Phi_old[k+1][j][i]);
+
+                        dphic = phic - pG->par_Phi_old[k][j][i];
+                        dphil = phil - phil_old;
+                        dphir = phir - phir_old;
+
+                        /*  momentum fluxes in x3. gx, gy and gz centered at L and R x3-faces */
+                        gxl = (pG->par_Phi[k-1][j][i-1] - pG->par_Phi[k-1][j][i+1]) +
+                        (pG->par_Phi[k  ][j][i-1] - pG->par_Phi[k  ][j][i+1]);
+                        gxl *= (0.25/pG->dx1);
+
+                        gxr = (pG->par_Phi[k  ][j][i-1] - pG->par_Phi[k  ][j][i+1]) +
+                        (pG->par_Phi[k+1][j][i-1] - pG->par_Phi[k+1][j][i+1]);
+                        gxr *= (0.25/pG->dx1);
+
+                        gyl = (pG->par_Phi[k-1][j-1][i] - pG->par_Phi[k-1][j+1][i]) +
+                        (pG->par_Phi[k  ][j-1][i] - pG->par_Phi[k  ][j+1][i]);
+                        gyl *= (0.25/pG->dx2);
+
+                        gyr = (pG->par_Phi[k  ][j-1][i] - pG->par_Phi[k  ][j+1][i]) +
+                        (pG->par_Phi[k+1][j-1][i] - pG->par_Phi[k+1][j+1][i]);
+                        gyr *= (0.25/pG->dx2);
+
+                        gzl = (pG->par_Phi[k-1][j][i] - pG->par_Phi[k  ][j][i])/(pG->dx3);
+                        gzr = (pG->par_Phi[k  ][j][i] - pG->par_Phi[k+1][j][i])/(pG->dx3);
+
+                        flx_m1l = gzl*gxl/four_pi_G;
+                        flx_m1r = gzr*gxr/four_pi_G;
+
+                        flx_m2l = gzl*gyl/four_pi_G;
+                        flx_m2r = gzr*gyr/four_pi_G;
+
+                        flx_m3l = 0.5*(gzl*gzl-gxl*gxl-gyl*gyl)/four_pi_G + grav_mean_rho*phil;
+                        flx_m3r = 0.5*(gzr*gzr-gxr*gxr-gyr*gyr)/four_pi_G + grav_mean_rho*phir;
+
+                        /*  subtract off momentum fluxes from old potential */
+                        gxl = (pG->par_Phi_old[k-1][j][i-1] - pG->par_Phi_old[k-1][j][i+1]) +
+                        (pG->par_Phi_old[k  ][j][i-1] - pG->par_Phi_old[k  ][j][i+1]);
+                        gxl *= (0.25/pG->dx1);
+
+                        gxr = (pG->par_Phi_old[k  ][j][i-1] - pG->par_Phi_old[k  ][j][i+1]) +
+                        (pG->par_Phi_old[k+1][j][i-1] - pG->par_Phi_old[k+1][j][i+1]);
+                        gxr *= (0.25/pG->dx1);
+
+                        gyl = (pG->par_Phi_old[k-1][j-1][i] - pG->par_Phi_old[k-1][j+1][i]) +
+                        (pG->par_Phi_old[k  ][j-1][i] - pG->par_Phi_old[k  ][j+1][i]);
+                        gyl *= (0.25/pG->dx2);
+
+                        gyr = (pG->par_Phi_old[k  ][j-1][i] - pG->par_Phi_old[k  ][j+1][i]) +
+                        (pG->par_Phi_old[k+1][j-1][i] - pG->par_Phi_old[k+1][j+1][i]);
+                        gyr *= (0.25/pG->dx2);
+
+                        gzl = (pG->par_Phi_old[k-1][j][i] - pG->par_Phi_old[k  ][j][i])/(pG->dx3);
+                        gzr = (pG->par_Phi_old[k  ][j][i] - pG->par_Phi_old[k+1][j][i])/(pG->dx3);
+
+                        flx_m1l -= gzl*gxl/four_pi_G;
+                        flx_m1r -= gzr*gxr/four_pi_G;
+
+                        flx_m2l -= gzl*gyl/four_pi_G;
+                        flx_m2r -= gzr*gyr/four_pi_G;
+
+                        flx_m3l -= 0.5*(gzl*gzl-gxl*gxl-gyl*gyl)/four_pi_G
+                        + grav_mean_rho*phil_old;
+                        flx_m3r -= 0.5*(gzr*gzr-gxr*gxr-gyr*gyr)/four_pi_G
+                        + grav_mean_rho*phir_old;
+
+                        /* Update momenta and energy with d/dx3 terms  */
+                        pG->U[k][j][i].M1 -= 0.5*dtodx3*(flx_m1r - flx_m1l);
+                        pG->U[k][j][i].M2 -= 0.5*dtodx3*(flx_m2r - flx_m2l);
+                        pG->U[k][j][i].M3 -= 0.5*dtodx3*(flx_m3r - flx_m3l);
+
+#ifdef ADIABATIC
+                        pG->U[k][j][i].E -= 0.5*dtodx3*
+                        (pG->x3MassFlux[k  ][j][i]*(dphic - dphil) +
+                         pG->x3MassFlux[k+1][j][i]*(dphir - dphic));
+#endif /* ADIABATIC */
+                    }
+                }}
+
+            break;
+
+    } /* end of switch statement */
+
+    return;
+}
+
+#endif /* PARTICLE_SELF_GRAVITY_ON_GAS */
 
 #endif /* PARTICLE_SELF_GRAVITY */

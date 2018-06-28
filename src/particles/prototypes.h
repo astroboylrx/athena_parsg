@@ -87,6 +87,9 @@ void selfg_particle_fft_disk_3d(DomainS *pD);
 void Calculate_Force_SG(DomainS *pD);
 Real3Vect Get_Force_SG(GridS *pG, Real x1, Real x2, Real x3, Real3Vect cell1);
 Real3Vect Get_Force_SG_Direct(GridS *pG, Real x1, Real x2, Real x3, int p);
+#ifdef PARTICLE_SELF_GRAVITY_ON_GAS
+void particle_selfg_fc(DomainS *pD);
+#endif
 #endif
 
 /* utils_particle.c */

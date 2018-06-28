@@ -1,13 +1,13 @@
 #include "copyright.h"
 /*============================================================================*/
-/*! \file parsg_strat2d.c
- *  \brief Problem generator for a coupled system of dust-gas in
- *   stratified disks.
+/*! \file parsg_SGIrho2d.c
+ *  \brief Problem generator for a coupled system of dust-gas with dust
+ *   self-gravity on the uniform density background derived from TI14.
  *
- * PURPOSE: Problem generator for a coupled system of dust-gas in
- *   stratified disks. This code works in 2D ONLY. Isothermal eos is assumed,
- *   and the value etavk/iso_sound is fixed. MPI domain decomposition in x is
- *   allowed, but not in z.
+ * PURPOSE: Problem generator for a coupled system of dust-gas dust
+ *   self-gravity on the uniform density background derived from TI14.
+ *   This code works in 2D ONLY. Isothermal eos is assumed.
+ *   MPI domain decomposition in x is allowed, but not in z.
  *
  * Perturbation modes:
  *  - ipert = 0: multi-nsh equilibrium
@@ -18,7 +18,7 @@
  *  FARGO is recommended.
  *
  * Reference:
- *   Bai & Stone, 2009, in preparation					      */
+ *   Takahashi & Inutsuka 2014                                                */
 /*============================================================================*/
 
 #include <float.h>
@@ -35,24 +35,28 @@
 #include "particles/prototypes.h"
 
 #ifndef SHEARING_BOX
-#error : The parsg_strat2d problem requires shearing-box to be enabled.
+#error : The parsg_SGIrho2d problem requires shearing-box to be enabled.
 #endif /* SHEARING_BOX */
 
 #ifndef PARTICLES
-#error : The parsg_strat2d problem requires particles to be enabled.
+#error : The parsg_SGIrho2d problem requires particles to be enabled.
 #endif /* PARTICLES */
 
 #ifndef ISOTHERMAL
-#error : The parsg_strat2d problem requires isothermal equation of state.
+#error : The parsg_SGIrho2d problem requires isothermal equation of state.
 #endif /* ISOTHERMAL */
 
 /*------------------------ filewide global variables -------------------------*/
 /* flow properties */
 Real vsc1,vsc2;
-int ipert;
 /* domain size variables */
 Real x1min,x1max,x2min,x2max,Lx,Lz,Lg;
-long Npar;
+long Npar, Npar2;
+/* eigen vector */
+Real Rewx, Imwx, Rewy, Imwy, Rerhog, Imrhog, Reux, Imux, Reuy, Imuy;
+/* perturbation variables */
+Real amp, kx, kz, s;
+int ipert, nwave;
 /* output variables */
 long ntrack;   /* number of tracer particles */
 long nlis;     /* number of output particles for list output */
@@ -106,35 +110,34 @@ static Real D_FLOOR = 1.e-8;
 void problem(DomainS *pDomain)
 {
     GridS *pGrid = pDomain->Grid;
-    int i,j,js,pt,tsmode;
+    int i,j,js,ip,jp,tsmode;
     long p,q;
-    Real ScaleHg,tsmin,tsmax,tscrit,amin,amax,Hparmin,Hparmax;
-    Real *ep,*ScaleHpar,epsum,mratio,pwind,rhoaconv,etavk;
-    Real *epsilon,*uxNSH,*uyNSH,**wxNSH,**wyNSH;
-    Real rhog,h,x1,x2,x3,t,x1p,x2p,x3p,zmin,zmax,dx2_1,b;
+    Real ScaleHg;
+    Real mratio, etavk;
+    Real rho0,rhog,h,x1,x2,x3,t,x1l,x1u,x2l,x2u,x1p,x2p,x3p,zmin,zmax,dx2_1,b;
     Real dVol,mtot=0.0,my_mtot;
     long int iseed = myID_Comm_world; /* Initialize on the first call to ran2 */
 
     if (pDomain->Nx[1] == 1) {
-        ath_error("[parsg_strat2d]: parsg_strat2d only works for 2D problem.\n");
+        ath_error("[parsg_SGIrho2d]: parsg_SGIrho2d only works for 2D problem.\n");
     }
     if (pDomain->Nx[2] > 1) {
-        ath_error("[parsg_strat2d]: parsg_strat2d only works for 2D problem.\n");
+        ath_error("[parsg_SGIrho2d]: parsg_SGIrho2d only works for 2D problem.\n");
     }
 #ifdef MPI_PARALLEL
     int ierr;
     if (pDomain->NGrid[1] > 2) {
         ath_error(
-                "[parsg_strat2d]: The z-domain can not be decomposed into more than 2 grids\n");
+                "[parsg_SGIrho2d]: The z-domain can not be decomposed into more than 2 grids\n");
     }
 #endif
 #ifdef PARTICLE_SELF_GRAVITY
     four_pi_G_par = par_getd_def("problem","four_pi_G_par",1.0);
 #endif
 
-/* Initialize boxsize */
-    x1min = pGrid->MinX[0];
-    x1max = pGrid->MaxX[0];
+    /* Initialize boxsize */
+    x1min = par_getd("domain1","x1min");
+    x1max = par_getd("domain1","x1max");
     Lx = x1max - x1min;
 
     x2min = par_getd("domain1","x2min");
@@ -149,200 +152,293 @@ void problem(DomainS *pDomain)
     ztop = x2max;
     zbtm = x2min;
 
-/* Read initial conditions */
+    /* Read initial conditions */
+    rho0 = 1.0;
     Omega_0 = par_getd("problem","omega");
+    amp = par_getd_def("problem","amp",0.0);
+    nwave = par_getd_def("problem","nwave",1);
     qshear = par_getd_def("problem","qshear",1.5);
-    ipert = par_geti_def("problem","ipert",0);
-    vsc1 = par_getd_def("problem","vsc1",0.05); /* in unit of iso_sound (N.B.!) */
+    ipert = par_geti_def("problem","ipert",2);
+    vsc1 = par_getd_def("problem","vsc1",0.0); /* in unit of iso_sound (N.B.!) */
     vsc2 = par_getd_def("problem","vsc2",0.0);
+    mratio = par_getd_def("problem","mratio",1.0);
 
     vsc1 = vsc1 * Iso_csound;
     vsc2 = vsc2 * Iso_csound;
 
     ScaleHg = Iso_csound/Omega_0;
 
+    /* RL: it turned out PARTICLE_SELF_GRAVITY_ON_GAS only works if dust-to-gas ratio is 1.0.
+     * Since the hydrodynamic part uses the stress tensor of gravitation field to calculate flux-correction,
+     * where gas density should be eliminated using Poisson equation. But here we apply particle
+     * self-gravity to gas instead of its own self-gravity.
+     * Thus when dust-to-gas ratio is not 1.0, everything goes wrong.
+     */
+
+
+#ifdef PARTICLE_SELF_GRAVITY_ON_GAS
+#ifndef PARTICLE_SELF_GRAVITY
+    ath_error("[parsg_SGIrho2d]: PARTICLE_SELF_GRAVITY_ON_GAS requires PARTICLE_SELF_GRAVITY\n");
+#endif
+    four_pi_G = four_pi_G_par;
+    grav_mean_rho = 1.0;
+#endif
+
     /* particle number */
+    if (npartypes != 1) {
+        ath_error("[parsg_SGIrho2d]: This test only allows ONE particle species!\n");
+    }
     Npar  = (long)(par_geti("particle","parnumgrid"));
+    Npar2 = SQR(Npar);
 
-    pGrid->nparticle = Npar*npartypes;
-    for (i=0; i<npartypes; i++)
-        grproperty[i].num = Npar;
+    pGrid->nparticle = Npar2 * pGrid->Nx[0] * pGrid->Nx[1];
+    grproperty[0].num = pGrid->nparticle;
 
-    if (pGrid->nparticle+2 > pGrid->arrsize)
-        particle_realloc(pGrid, pGrid->nparticle+2);
-
-    ep = (Real*)calloc_1d_array(npartypes, sizeof(Real));
-    ScaleHpar = (Real*)calloc_1d_array(npartypes, sizeof(Real));
-
-    epsilon = (Real*)calloc_1d_array(npartypes, sizeof(Real));
-    wxNSH   = (Real**)calloc_2d_array(pGrid->Nx[1]+1, npartypes,sizeof(Real));
-    wyNSH   = (Real**)calloc_2d_array(pGrid->Nx[1]+1, npartypes,sizeof(Real));
-    uxNSH   = (Real*)calloc_1d_array(pGrid->Nx[1]+1, sizeof(Real));
-    uyNSH   = (Real*)calloc_1d_array(pGrid->Nx[1]+1, sizeof(Real));
+    if (pGrid->nparticle+2 > pGrid->arrsize) {
+        particle_realloc(pGrid, pGrid->nparticle + 2);
+    }
 
     /* particle stopping time */
-    tsmode = par_geti("particle","tsmode");
-    if (tsmode == 3) {/* fixed stopping time */
-        tsmin = par_getd("problem","tsmin"); /* in code unit */
-        tsmax = par_getd("problem","tsmax");
-        tscrit= par_getd("problem","tscrit");
-
-        for (i=0; i<npartypes; i++) {
-            tstop0[i] = tsmin*exp(i*log(tsmax/tsmin)/MAX(npartypes-1,1.0));
-            grproperty[i].rad = tstop0[i];
-            printf("tstop0[%d]=%f, grproperty[%d].rad=%f\n", i, tstop0[i], i, grproperty[i].rad); // RL: add a new line for output
-            /* use fully implicit integrator for well coupled particles */
-            if (tstop0[i] < tscrit) grproperty[i].integrator = 3;
-        }
-    }
-    else {
-        amin = par_getd("problem","amin");
-        amax = par_getd("problem","amax");
-
-        for (i=0; i<npartypes; i++) {
-            grproperty[i].rad = amin * exp(i * log(amax / amin) / MAX(npartypes - 1, 1.0));
-            printf("grproperty[%d].rad=%f\n", i, grproperty[i].rad); // RL: add a printf()
-        }
-
-        if (tsmode <= 2) {/* Epstein/General regime */
-            /* conversion factor for rhoa */
-            rhoaconv = par_getd_def("problem","rhoaconv",1.0);
-            for (i=0; i<npartypes; i++)
-                grrhoa[i]=grproperty[i].rad*rhoaconv;
-        }
-
-        if (tsmode == 1)  /* General drag formula */
-            alamcoeff = par_getd("problem","alamcoeff");
-    }
-
-    /* particle scale height */
-    Hparmax = par_getd("problem","hparmax"); /* in unit of gas scale height */
-    Hparmin = par_getd("problem","hparmin");
-    for (i=0; i<npartypes; i++) {
-        // RL: basically, the scaling is --> x[i] = x_max * Exp[(-i/(n-1)) * ln(x_max/x_min)], for i from 0 to n-1 --> x[i] < x[i-1]
-        ScaleHpar[i] = Hparmax * exp(-i*log(Hparmax/Hparmin)/MAX(npartypes-1,1.0));
-    }
-
+    tstop0[0] = par_getd("problem","tstop"); /* in code unit */
 
 #ifdef FEEDBACK
     mratio = par_getd_def("problem","mratio",0.0); /* total mass fraction */
-    pwind = par_getd_def("problem","pwind",0.0);   /* power law index */
-    if (mratio < 0.0)
-        ath_error("[parsg_strat2d]: mratio must be positive!\n");
-
-    epsum = 0.0;
-    for (i=0; i<npartypes; i++)
-    {
-        ep[i] = pow(grproperty[i].rad,pwind);
-        epsum += ep[i];
-    }
-
-    for (i=0; i<npartypes; i++)
-    {
-        ep[i] = mratio*ep[i]/epsum;
-        grproperty[i].m = sqrt(2.0*PI)*ScaleHg/Lz*ep[i] * pGrid->Nx[0]*pGrid->Nx[1]/Npar;
-        printf("ScaleHg=%f, Lz=%f, ep[%d]=%f, Npar=%ld, m=%f, ScaleHpar[%d]=%f\n", ScaleHg, Lz, i, ep[i], Npar, grproperty[i].m, i, ScaleHpar[i]); // RL: add a new line for output
+    if (mratio < 0.0) {
+        ath_error("[parsg_SGIrho2d]: mratio must be positive!\n");
     }
 #else
     mratio = 0.0;
-  for (i=0; i<npartypes; i++)
-    ep[i] = 0.0;
 #endif
 
-    /* NSH equilibrium */
-    for (j=pGrid->js; j<=pGrid->je+1; j++) {
+    //amp = amp * mratio; // RL: not necessary
 
-        h = pGrid->MinX[1] + (j-pGrid->js)*pGrid->dx2;
-        q = j - js;
-        etavk = fabs(vsc1+vsc2*SQR(h));
+    if (ipert == 2) {
+        kx = nwave * 2*PI/Lx; // numbers below from nwave=1, Lx=0.31415926, Lz=0.100
 
-        for (i=0; i<npartypes; i++) {
-            // RL: as long as Lz >> ScaleHpar[i]*ScaleHg, erf(...) ~ 1
-            epsilon[i] = ep[i]/ScaleHpar[i]/erf(Lz/(sqrt(8.0)*ScaleHpar[i]*ScaleHg))*
-                         exp(-0.5*SQR(h/ScaleHg)*(SQR(1.0/ScaleHpar[i])-1.0));
-
-            if (tsmode != 3)
-                tstop0[i] = get_ts(pGrid,i,exp(-0.5*SQR(h/ScaleHg)),Iso_csound,etavk);
-        }
-
-        MultiNSH(npartypes, tstop0, epsilon, etavk,
-                 &uxNSH[q], &uyNSH[q], wxNSH[q], wyNSH[q]);
+        Rewx = +8.0693440922e-20 * amp * mratio;
+        Imwx = +2.4814655941e-03 * amp * mratio;
+        Rewy = -1.1385632082e-17 * amp * mratio;
+        Imwy = -1.2561959454e-02 * amp * mratio;
+      Rerhog = +2.4876079058e-03 * amp * mratio;
+      Imrhog = +1.8156269049e-18 * amp * mratio;
+        Reux = -5.4680355411e-19 * amp * mratio;
+        Imux = +6.1729134298e-06 * amp * mratio;
+        Reuy = -1.2807371299e-17 * amp * mratio;
+        Imuy = -1.2500230316e-02 * amp * mratio;
+        s = +4.9629312729e-02; // -2.9413912698e-17j
+        tstop0[0] = 0.1;
+        mratio = 1.0;
     }
 
-/* Now set initial conditions for the gas */
+    if (ipert == 3) {
+        kx = nwave * 2*PI/Lx; // numbers below from nwave=1, Lx=0.31415926, Lz=0.100
+
+        Rewx = +2.6179543140e-16 * amp * mratio;
+        Imwx = +2.4998121700e-04 * amp * mratio;
+        Rewy = +1.2951784747e-14 * amp * mratio;
+        Imwy = -1.2531482763e-02 * amp * mratio;
+      Rerhog = +2.4937030110e-03 * amp * mratio;
+      Imrhog = -2.5968632043e-15 * amp * mratio;
+        Reux = +2.1593268814e-18 * amp * mratio;
+        Imux = +6.2337891350e-07 * amp * mratio;
+        Reuy = +1.2953519749e-14 * amp * mratio;
+        Imuy = -1.2530859384e-02 * amp * mratio;
+        s = +4.9996244252e-03; // -4.8166881181e-15j
+        tstop0[0] = 0.01;
+        mratio = 1.0;
+    }
+
+    if (ipert == 4) {
+        kx = nwave * 2*PI/Lx; // numbers below from nwave=1, Lx=0.31415926, Lz=0.100
+
+        Rewx = -7.6163914011e-17 * amp * mratio;
+        Imwx = +4.4966684129e-04 * amp * mratio;
+        Rewy = -4.4865792893e-16 * amp * mratio;
+        Imwy = -2.2751519235e-02 * amp * mratio;
+      Rerhog = +2.4937453265e-04 * amp * mratio;
+      Imrhog = +4.8956704920e-17 * amp * mratio;
+        Reux = -1.7303400594e-18 * amp * mratio;
+        Imux = +1.1213545846e-08 * amp * mratio;
+        Reuy = -4.4084763616e-16 * amp * mratio;
+        Imuy = -2.2731082013e-02 * amp * mratio;
+        s = +8.9933369791e-04; // +1.3400212045e-16j
+        tstop0[0] = 0.1;
+        mratio = 0.1;
+    }
+
+    if (ipert == 5) {
+        kx = nwave * 2*PI/Lx; // numbers below from nwave=1, Lx=0.31415926, Lz=0.100
+
+        Rewx = +8.2824239999e-18 * amp * mratio;
+        Imwx = +1.1436787675e-03 * amp * mratio;
+        Rewy = +1.9170271995e-18 * amp * mratio;
+        Imwy = -1.9278964961e-02 * amp * mratio;
+      Rerhog = +7.4801213598e-04 * amp * mratio;
+      Imrhog = -1.1001081122e-18 * amp * mratio;
+        Reux = +7.3777486192e-19 * amp * mratio;
+        Imux = +2.5664567934e-07 * amp * mratio;
+        Reuy = +1.7599270951e-18 * amp * mratio;
+        Imuy = -1.9235010388e-02 * amp * mratio;
+        s = +6.8620727223e-03; // -5.3324287259e-17j
+        tstop0[0] = 0.1;
+        mratio = 0.3;
+    }
+
+    if (ipert == 6) { // RL: this is dust only case -- dust self-gravity only affects dust
+        kx = nwave * 2*PI/Lx; // numbers below from nwave=1, Lx=0.31415926, Lz=0.100
+        
+        Rewx = +6.6910768068e-18 * amp * mratio;
+        Imwx = +2.4814960044e-03 * amp * mratio;
+        Rewy = +3.4932122175e-17 * amp * mratio;
+        Imwy = -1.2530865114e-02 * amp * mratio;
+      Rerhog = -6.1424285248e-06 * amp * mratio;
+      Imrhog = -1.1321324858e-17 * amp * mratio;
+        Reux = -3.5847589829e-18 * amp * mratio;
+        Imux = -1.5242411823e-08 * amp * mratio;
+        Reuy = +3.4008846170e-17 * amp * mratio;
+        Imuy = -1.2468980899e-02 * amp * mratio;
+        s = +4.9629920934e-02; // -1.5024977530e-16j
+        tstop0[0] = 0.1;
+        mratio = 1.0;
+    }
+
+    if (ipert == 7) { // RL: this is dust only case -- dust self-gravity only affects dust
+        kx = nwave * 2*PI/Lx; // numbers below from nwave=1, Lx=0.31415926, Lz=0.100
+
+        Rewx = +3.9349726166e-17 * amp * mratio;
+        Imwx = +1.1523417938e-03 * amp * mratio;
+        Rewy = +2.0373773246e-16 * amp * mratio;
+        Imwy = -1.9231289370e-02 * amp * mratio;
+      Rerhog = -1.7457548549e-03 * amp * mratio;
+      Imrhog = -2.6743806773e-17 * amp * mratio;
+        Reux = -1.5593303767e-18 * amp * mratio;
+        Imux = -6.0351188432e-07 * amp * mratio;
+        Reuy = +2.0372127934e-16 * amp * mratio;
+        Imuy = -1.9186968892e-02 * amp * mratio;
+        s = +6.9140508807e-03; // -2.3576082266e-16j
+        tstop0[0] = 0.1;
+        mratio = 0.3;
+    }
+
+    if (ipert == 8) {
+        kx = nwave * 2*PI/Lx; // numbers below from nwave=1, Lx=0.31415926, Lz=0.100, four_pi_G_par = 0.8521
+        
+        Rewx = +8.1369899139e-18 * amp * mratio;
+        Imwx = +4.1081457116e-04 * amp * mratio;
+        Rewy = +1.8904946579e-18 * amp * mratio;
+        Imwy = -1.9248086016e-02 * amp * mratio;
+      Rerhog = +2.6863820207e-04 * amp * mratio;
+      Imrhog = -9.0227577161e-19 * amp * mratio;
+        Reux = +2.5871705723e-19 * amp * mratio;
+        Imux = +3.3108146334e-08 * amp * mratio;
+        Reuy = +1.7390192477e-18 * amp * mratio;
+        Imuy = -1.9232289724e-02 * amp * mratio;
+        s = +2.4648874690e-03; // -5.3134549560e-17j
+        tstop0[0] = 0.1;
+        mratio = 0.3;
+    }
+
+    if (ipert == 9) {
+        kx = nwave * 2*PI/Lx; // numbers below from nwave=1, Lx=0.31415926, Lz=0.100, four_pi_G_par = 0.9544
+
+        Rewx = +2.3970435101e-15 * amp * mratio;
+        Imwx = +3.0692855050e-05 * amp * mratio;
+        Rewy = +1.1936158717e-13 * amp * mratio;
+        Imwy = -2.2325387365e-02 * amp * mratio;
+      Rerhog = +1.7189025493e-04 * amp * mratio;
+      Imrhog = -1.3369287890e-14 * amp * mratio;
+        Reux = +1.3236276488e-17 * amp * mratio;
+        Imux = +6.3309631592e-10 * amp * mratio;
+        Reuy = +1.1936332276e-13 * amp * mratio;
+        Imuy = -2.2325250346e-02 * amp * mratio;
+
+        s = +7.3662853383e-05; // -5.5468894166e-15j
+        tstop0[0] = 0.01;
+        mratio = 0.12;
+    }
+
+    // convert to line density
+    grproperty[0].m = rho0 * mratio;
+    ath_pout(0, "%d: m = %e; growth rate = %e\n", myID_Comm_world, grproperty[0].m, s);
+
+    /* Now set initial conditions for the gas */
     for (j=pGrid->js; j<=pGrid->je; j++) {
         for (i=pGrid->is; i<=pGrid->ie; i++) {
             cc_pos(pGrid,i,j,pGrid->ks,&x1,&x2,&x3);
 
-            rhog = exp(-0.5*SQR(x2/ScaleHg));
-            pGrid->U[pGrid->ks][j][i].d = rhog;
+            rhog = Rerhog * cos(kx * x1) - Imrhog * sin(kx * x1);
+            pGrid->U[pGrid->ks][j][i].d = rho0 + rhog;
 
-            if (ipert != 1) {/* NSH velocity */
-                pGrid->U[pGrid->ks][j][i].M1 = 0.5*rhog*(uxNSH[j-js]+uxNSH[j-js+1]);
-                pGrid->U[pGrid->ks][j][i].M3 = 0.5*rhog*(uyNSH[j-js]+uyNSH[j-js+1]);
-            } else {
+            if (ipert == 1) {
                 pGrid->U[pGrid->ks][j][i].M1 = 0.0;
                 pGrid->U[pGrid->ks][j][i].M3 = 0.0;
+            } else if (ipert >= 2) {
+                pGrid->U[pGrid->ks][j][i].M1 = Reux * cos(kx * x1) - Imux * sin(kx * x1);
+                pGrid->U[pGrid->ks][j][i].M3 = Reuy * cos(kx * x1) - Imuy * sin(kx * x1);
             }
 
             pGrid->U[pGrid->ks][j][i].M2 = 0.0;
 #ifndef FARGO
             pGrid->U[pGrid->ks][j][i].M3 -= qshear*rhog*Omega_0*x1;
 #endif
+        }
+    }
 
-        }}
-
-/* Now set initial conditions for the particles */
+    /* Now set initial conditions for the particles */
     p = 0;
-    dx2_1 = 1.0/pGrid->dx2;
     x3p = 0.5*(pGrid->MinX[2]+pGrid->MaxX[2]);
-    zmin = pGrid->MinX[1];
-    zmax = pGrid->MaxX[1];
 
-    for (q=0; q<Npar; q++) {
+    Lx = pGrid->Nx[0]*pGrid->dx1;
+    Lz = pGrid->Nx[1]*pGrid->dx2;
 
-        for (pt=0; pt<npartypes; pt++) {
+    x1min = pGrid->MinX[0];
+    x2min = pGrid->MinX[1];
 
-            x1p = x1min + Lx*ran2(&iseed);
-            x2p = ScaleHpar[pt]*ScaleHg*Normal(&iseed);
-            while ((x2p >= zmax) || (x2p < zmin))
-                x2p = ScaleHpar[pt]*ScaleHg*Normal(&iseed);
+    for (j=pGrid->js; j<=pGrid->je; j++)
+    {
+        x2l = pGrid->MinX[1] + (j-pGrid->js)*pGrid->dx2;
+        x2u = pGrid->MinX[1] + (j-pGrid->js+1.0)*pGrid->dx2;
+        for (i=pGrid->is; i<=pGrid->ie; i++)
+        {
+            x1l = pGrid->MinX[0] + (i-pGrid->is)*pGrid->dx1;
+            x1u = pGrid->MinX[0] + (i-pGrid->is+1.0)*pGrid->dx1;
+            for (ip=0;ip<Npar;ip++)
+            {
+                x1p = x1l+pGrid->dx1/Npar*(ip+0.5);
 
-            pGrid->particle[p].property = pt;
-            pGrid->particle[p].x1 = x1p;
-            pGrid->particle[p].x2 = x2p;
-            pGrid->particle[p].x3 = x3p;
+                for (jp=0;jp<Npar;jp++)
+                {
+                    x2p = x2l+pGrid->dx2/Npar*(jp+0.5);
 
-            if (ipert != 1) {/* NSH velocity */
+                    pGrid->particle[p].property = 0;
+                    pGrid->particle[p].x1 = x1p - amp * sin(kx * x1p) / kx;
+                    pGrid->particle[p].x2 = x2p;
+                    pGrid->particle[p].x3 = x3p;
 
-                cellj(pGrid, x2p, dx2_1, &j, &b);
-                j = j-pGrid->js;  b = b - pGrid->js;
-
-                pGrid->particle[p].v1 = (j+1-b)*wxNSH[j][pt]+(b-j)*wxNSH[j+1][pt];
-                pGrid->particle[p].v3 = (j+1-b)*wyNSH[j][pt]+(b-j)*wyNSH[j+1][pt];
-
-            } else {
-
-                pGrid->particle[p].v1 = 0.0;
-                pGrid->particle[p].v3 = vsc1+vsc2*SQR(x2p);
-
-            }
-
-            pGrid->particle[p].v2 = 0.0;
+                    if (ipert == 1) {
+                        pGrid->particle[p].v1 = 0.0;
+                        pGrid->particle[p].v3 = vsc1+vsc2*SQR(x2p);
+                    } else if (ipert >= 2) {
+                        pGrid->particle[p].v1 = Rewx * cos(kx * x1p) - Imwx * sin(kx * x1p);
+                        pGrid->particle[p].v3 = Rewy * cos(kx * x1p) - Imwy * sin(kx * x1p);
+                    }
+                    pGrid->particle[p].v2 = 0.0;
 #ifndef FARGO
-            pGrid->particle[p].v3 -= qshear*Omega_0*x1p;
+                    pGrid->particle[p].v3 -= qshear*Omega_0*x1p;
 #endif
-
-            pGrid->particle[p].pos = 1; /* grid particle */
-            pGrid->particle[p].my_id = p;
+                    pGrid->particle[p].pos = 1; /* grid particle */
+                    pGrid->particle[p].my_id = p;
 #ifdef MPI_PARALLEL
-            pGrid->particle[p].init_id = myID_Comm_world;
+                    pGrid->particle[p].init_id = myID_Comm_world;
 #endif
-            p++;
-        }}
+                    p += 1;
+                }
+            }
+        }
+    }
 
     /* enroll gravitational potential function, shearing sheet BC functions */
-    StaticGravPot = VertGrav;
+    //StaticGravPot = VertGrav;
     ShearingBoxPot = UnstratifiedDisk;
 
     /* Enroll vertically stratified outflow boundaries */
@@ -397,12 +493,6 @@ void problem(DomainS *pDomain)
 #endif
 
     /* finalize */
-    free(ep);  free(ScaleHpar);
-    free(epsilon);
-    free_2d_array(wxNSH);  free_2d_array(wyNSH);
-    free(uxNSH);           free(uyNSH);
-
-    return;
 }
 
 /*==============================================================================
@@ -425,7 +515,7 @@ void problem_read_restart(MeshS *pM, FILE *fp)
     DomainS *pD = (DomainS*)&(pM->Domain[0][0]);
     GridS *pG = pD->Grid;
     Real x1,x2,x3;
-    Real dVol,mtot=0.0,my_mtot;
+    Real rho0,dVol,mtot=0.0,my_mtot;
     int i,j,k;
 #ifdef MPI_PARALLEL
     int ierr;
@@ -435,12 +525,21 @@ void problem_read_restart(MeshS *pM, FILE *fp)
 #endif
 
     ShearingBoxPot = UnstratifiedDisk;
-    StaticGravPot = VertGrav;
+    //StaticGravPot = VertGrav;
     ShBoxCoord = xz;
 
+    rho0 = 1;
     Omega_0 = par_getd("problem","omega");
     qshear = par_getd_def("problem","qshear",1.5);
     ipert = par_geti_def("problem","ipert",1);
+
+#ifdef PARTICLE_SELF_GRAVITY_ON_GAS
+#ifndef PARTICLE_SELF_GRAVITY
+    ath_error("[parsg_SGIrho2d]: PARTICLE_SELF_GRAVITY_ON_GAS requires PARTICLE_SELF_GRAVITY\n");
+#endif
+    four_pi_G = four_pi_G_par;
+    grav_mean_rho = rho0;
+#endif
 
     x1min = pG->MinX[0];
     x1max = pG->MaxX[0];
@@ -456,7 +555,7 @@ void problem_read_restart(MeshS *pM, FILE *fp)
 
     Lg = nghost*pG->dx2; /* size of the ghost zone */
 
-    vsc1 = par_getd_def("problem","vsc1",0.05); /* in unit of iso_sound (N.B.!) */
+    vsc1 = par_getd_def("problem","vsc1",0.0); /* in unit of iso_sound (N.B.!) */
     vsc2 = par_getd_def("problem","vsc2",0.0);
 
     vsc1 = vsc1 * Iso_csound;
@@ -494,8 +593,7 @@ void problem_read_restart(MeshS *pM, FILE *fp)
 
     if(myID_Comm_world==0){  /* I'm the parent */
 
-        dVol = (pD->MaxX[0]-pD->MinX[0])
-               *(pD->MaxX[1]-pD->MinX[1])*(pD->MaxX[2]-pD->MinX[2]);
+        dVol = (pD->MaxX[0]-pD->MinX[0])*(pD->MaxX[1]-pD->MinX[1]);
         my_mtot /= dVol;
 
         /* calculate the mass conversion ratio */
@@ -596,6 +694,7 @@ void gasvshift(const Real x1, const Real x2, const Real x3,
 void Userforce_particle(Real3Vect *ft, const Real x1, const Real x2, const Real x3,
                         const Real v1, const Real v2, const Real v3)
 {
+    /* RL: remember that stratification is implemented different for gas and particles!
     Real z,fac;
 
     ft->x1 -= 2.0*(vsc1 + vsc2*SQR(x2))*Omega_0;
@@ -621,28 +720,30 @@ void Userwork_in_loop(MeshS *pM)
     int nl,nd,i,j,k;
     Real mratio;
 
-    /* Enforce mass conservation */
-    mratio = mass_cons(pM);
+    if (zbc_out == 1) {
+        /* Enforce mass conservation */
+        mratio = mass_cons(pM);
 
+        // RL: output gas mass loss
+        ath_pout(0, "mratio = %21.16e\n", mratio);
 
-    // RL: output gas mass loss
-    ath_pout(0, "mratio = %21.16e\n", mratio);
+        for (nl=0; nl<(pM->NLevels); nl++){
+            for (nd=0; nd<(pM->DomainsPerLevel[nl]); nd++){
+                if (pM->Domain[nl][nd].Grid != NULL){
 
-    for (nl=0; nl<(pM->NLevels); nl++){
-        for (nd=0; nd<(pM->DomainsPerLevel[nl]); nd++){
-            if (pM->Domain[nl][nd].Grid != NULL){
-
-                pG = pM->Domain[nl][nd].Grid;
-                for (k=pG->ks; k<=pG->ke; k++) {
-                    for (j=pG->js; j<=pG->je; j++) {
-                        for (i=pG->is; i<=pG->ie; i++) {
-                            pG->U[k][j][i].d = MAX(pG->U[k][j][i].d * mratio, D_FLOOR);
+                    pG = pM->Domain[nl][nd].Grid;
+                    for (k=pG->ks; k<=pG->ke; k++) {
+                        for (j=pG->js; j<=pG->je; j++) {
+                            for (i=pG->is; i<=pG->ie; i++) {
+                                pG->U[k][j][i].d = MAX(pG->U[k][j][i].d * mratio, D_FLOOR);
+                            }
                         }
                     }
                 }
             }
         }
     }
+
     return;
 }
 
@@ -735,7 +836,7 @@ static void strat_ix2(GridS *pG)
         il = pG->is;
     }
     if (pG->Nx[2] > 1){
-        ath_error("[strat_ix2]: parsg_strat2d only works for 2D problem.\n");
+        ath_error("[strat_ix2]: parsg_SGIrho2d only works for 2D problem.\n");
     }
 
     for (j=1; j<=nghost; j++) {
@@ -807,7 +908,7 @@ static void strat_ox2(GridS *pG)
         il = pG->is;
     }
     if (pG->Nx[2] > 1){
-        ath_error("[strat_ox2]: parsg_strat2d only works for 2D problem.\n");
+        ath_error("[strat_ox2]: parsg_SGIrho2d only works for 2D problem.\n");
     }
 
     for (j=1; j<=nghost; j++) {

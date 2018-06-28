@@ -118,7 +118,7 @@ void integrate_2d_ctu(DomainS *pD)
 #if (NSCALARS > 0)
     int n;
 #endif
-#ifdef SELF_GRAVITY
+#if defined(SELF_GRAVITY) || defined(PARTICLE_SELF_GRAVITY_ON_GAS)
     Real gxl,gxr,gyl,gyr,flux_m1l,flux_m1r,flux_m2l,flux_m2r;
 #endif
 #ifdef FEEDBACK
@@ -316,6 +316,14 @@ void integrate_2d_ctu(DomainS *pD)
             Wl[i].Vx -= hdtodx1*(pG->Phi[ks][j][i] - pG->Phi[ks][j][i-1]);
             Wr[i].Vx -= hdtodx1*(pG->Phi[ks][j][i] - pG->Phi[ks][j][i-1]);
         }
+#endif
+#ifdef PARTICLE_SELF_GRAVITY
+#ifdef PARTICLE_SELF_GRAVITY_ON_GAS
+        for (i=il+1; i<=iu; i++) {
+            Wl[i].Vx -= hdtodx1*(pG->par_Phi[ks][j][i] - pG->par_Phi[ks][j][i-1]);
+            Wr[i].Vx -= hdtodx1*(pG->par_Phi[ks][j][i] - pG->par_Phi[ks][j][i-1]);
+        }
+#endif
 #endif
         
         /*--- Step 1c (cont) -----------------------------------------------------------
@@ -602,6 +610,14 @@ void integrate_2d_ctu(DomainS *pD)
             Wr[j].Vx -= hdtodx2*(pG->Phi[ks][j][i] - pG->Phi[ks][j-1][i]);
         }
 #endif
+#ifdef PARTICLE_SELF_GRAVITY
+#ifdef PARTICLE_SELF_GRAVITY_ON_GAS
+        for (j=jl+1; j<=ju; j++) {
+            Wl[j].Vx -= hdtodx2*(pG->par_Phi[ks][j][i] - pG->par_Phi[ks][j-1][i]);
+            Wr[j].Vx -= hdtodx2*(pG->par_Phi[ks][j][i] - pG->par_Phi[ks][j-1][i]);
+        }
+#endif
+#endif
         
         /*--- Step 2c (cont) -----------------------------------------------------------
          * Add source terms from optically-thin cooling for 0.5*dt to L/R states
@@ -875,6 +891,34 @@ void integrate_2d_ctu(DomainS *pD)
         }
     }
 #endif /* SELF_GRAVITY */
+#ifdef PARTICLE_SELF_GRAVITY
+#ifdef PARTICLE_SELF_GRAVITY_ON_GAS
+    for (j=jl+1; j<=ju-1; j++) {
+        for (i=il+1; i<=iu; i++) {
+            phic = pG->par_Phi[ks][j][i];
+            phir = 0.5*(pG->par_Phi[ks][j][i] + pG->par_Phi[ks][j+1][i]);
+            phil = 0.5*(pG->par_Phi[ks][j][i] + pG->par_Phi[ks][j-1][i]);
+
+            Ur_x1Face[j][i].My -= hdtodx2*(phir-phil)*pG->U[ks][j][i].d;
+#ifndef BAROTROPIC
+            Ur_x1Face[j][i].E -= hdtodx2*(x2Flux[j  ][i  ].d*(phic - phil) +
+                                          x2Flux[j+1][i  ].d*(phir - phic));
+#endif
+
+            phic = pG->par_Phi[ks][j][i-1];
+            phir = 0.5*(pG->par_Phi[ks][j][i-1] + pG->par_Phi[ks][j+1][i-1]);
+            phil = 0.5*(pG->par_Phi[ks][j][i-1] + pG->par_Phi[ks][j-1][i-1]);
+
+            Ul_x1Face[j][i].My -= hdtodx2*(phir-phil)*pG->U[ks][j][i-1].d;
+#ifndef BAROTROPIC
+            Ul_x1Face[j][i].E -= hdtodx2*(x2Flux[j  ][i-1].d*(phic - phil) +
+                                          x2Flux[j+1][i-1].d*(phir - phic));
+#endif
+        }
+    }
+#endif /* PARTICLE_SELF_GRAVITY */
+#endif /* PARTICLE_SELF_GRAVITY_ON_GAS */
+
     
     /*=== STEP 6: Correct x2-interface states with transverse flux gradients =====*/
     
@@ -1066,6 +1110,35 @@ void integrate_2d_ctu(DomainS *pD)
     }
     
 #endif /* SELF_GRAVITY */
+#ifdef PARTICLE_SELF_GRAVITY
+#ifdef PARTICLE_SELF_GRAVITY_ON_GAS
+    for (j=jl+1; j<=ju; j++) {
+        for (i=il+1; i<=iu-1; i++) {
+            /* correct right states; x1 gradients */
+            phic = pG->par_Phi[ks][j][i];
+            phir = 0.5*(pG->par_Phi[ks][j][i] + pG->par_Phi[ks][j][i+1]);
+            phil = 0.5*(pG->par_Phi[ks][j][i] + pG->par_Phi[ks][j][i-1]);
+
+            Ur_x2Face[j][i].Mz -= hdtodx1*(phir-phil)*pG->U[ks][j][i].d;
+#ifndef BAROTROPIC
+            Ur_x2Face[j][i].E -= hdtodx1*(x1Flux[j  ][i  ].d*(phic - phil) +
+                                          x1Flux[j  ][i+1].d*(phir - phic));
+#endif
+
+            /* correct left states; x1 gradients */
+            phic = pG->par_Phi[ks][j-1][i];
+            phir = 0.5*(pG->par_Phi[ks][j-1][i] + pG->par_Phi[ks][j-1][i+1]);
+            phil = 0.5*(pG->par_Phi[ks][j-1][i] + pG->par_Phi[ks][j-1][i-1]);
+
+            Ul_x2Face[j][i].Mz -= hdtodx1*(phir-phil)*pG->U[ks][j-1][i].d;
+#ifndef BAROTROPIC
+            Ul_x2Face[j][i].E -= hdtodx1*(x1Flux[j-1][i  ].d*(phic - phil) +
+                                          x1Flux[j-1][i+1].d*(phir - phic));
+#endif
+        }
+    }
+#endif /* PARTICLE_SELF_GRAVITY */
+#endif /* PARTICLE_SELF_GRAVITY_ON_GAS */
     
     /*--- Step 6d (cont) -----------------------------------------------------------
      * Add source terms for shearing box (Coriolis forces) for 0.5*dt arising from
@@ -1293,6 +1366,17 @@ void integrate_2d_ctu(DomainS *pD)
                 phil = 0.5*(pG->Phi[ks][j][i] + pG->Phi[ks][j-1][i]);
                 M2h -= hdtodx2*(phir-phil)*pG->U[ks][j][i].d;
 #endif /* SELF_GRAVITY */
+#ifdef PARTICLE_SELF_GRAVITY
+#ifdef PARTICLE_SELF_GRAVITY_ON_GAS
+                phir = 0.5*(pG->par_Phi[ks][j][i] + pG->par_Phi[ks][j][i+1]);
+                phil = 0.5*(pG->par_Phi[ks][j][i] + pG->par_Phi[ks][j][i-1]);
+                M1h -= hdtodx1*(phir-phil)*pG->U[ks][j][i].d;
+
+                phir = 0.5*(pG->par_Phi[ks][j][i] + pG->par_Phi[ks][j+1][i]);
+                phil = 0.5*(pG->par_Phi[ks][j][i] + pG->par_Phi[ks][j-1][i]);
+                M2h -= hdtodx2*(phir-phil)*pG->U[ks][j][i].d;
+#endif /* PARTICLE_SELF_GRAVITY */
+#endif /* PARTICLE_SELF_GRAVITY_ON_GAS */
                 
                 /* Add the tidal gravity and Coriolis terms for shearing box. */
 #ifdef SHEARING_BOX
@@ -1860,6 +1944,93 @@ void integrate_2d_ctu(DomainS *pD)
         }
     }
 #endif /* SELF_GRAVITY */
+
+    /* RL: it turned out PARTICLE_SELF_GRAVITY_ON_GAS only works if dust-to-gas ratio is 1.0.
+     * Since the hydrodynamic part uses the stress tensor of gravitation field to calculate flux-correction,
+     * where gas density should be eliminated using Poisson equation. But here we apply particle
+     * self-gravity to gas instead of its own self-gravity.
+     * Thus when dust-to-gas ratio is not 1.0, everything goes wrong.
+     */
+
+#ifdef PARTICLE_SELF_GRAVITY
+#ifdef PARTICLE_SELF_GRAVITY_ON_GAS
+    /* Add fluxes and source terms due to (d/dx1) terms  */
+
+    for (j=js; j<=je; j++){
+        for (i=is; i<=ie; i++){
+            phic = pG->par_Phi[ks][j][i];
+            phil = 0.5*(pG->par_Phi[ks][j][i-1] + pG->par_Phi[ks][j][i  ]);
+            phir = 0.5*(pG->par_Phi[ks][j][i  ] + pG->par_Phi[ks][j][i+1]);
+
+            /* gx and gy centered at L and R x1-faces */
+            gxl = (pG->par_Phi[ks][j][i-1] - pG->par_Phi[ks][j][i  ])/(pG->dx1);
+            gxr = (pG->par_Phi[ks][j][i  ] - pG->par_Phi[ks][j][i+1])/(pG->dx1);
+
+            gyl = 0.25*((pG->par_Phi[ks][j-1][i-1] - pG->par_Phi[ks][j+1][i-1]) +
+                        (pG->par_Phi[ks][j-1][i  ] - pG->par_Phi[ks][j+1][i  ]) )/(pG->dx2);
+            gyr = 0.25*((pG->par_Phi[ks][j-1][i  ] - pG->par_Phi[ks][j+1][i  ]) +
+                        (pG->par_Phi[ks][j-1][i+1] - pG->par_Phi[ks][j+1][i+1]) )/(pG->dx2);
+
+            /* momentum fluxes in x1.  2nd term is needed only if Jean's swindle used */
+            flux_m1l = 0.5*(gxl*gxl-gyl*gyl)/four_pi_G*10 + grav_mean_rho*phil;
+            flux_m1r = 0.5*(gxr*gxr-gyr*gyr)/four_pi_G*10 + grav_mean_rho*phir;
+
+            flux_m2l = gxl*gyl/four_pi_G*10;
+            flux_m2r = gxr*gyr/four_pi_G*10;
+
+            /* Update momenta and energy with d/dx1 terms  */
+            pG->U[ks][j][i].M1 -= dtodx1*(flux_m1r - flux_m1l);
+            pG->U[ks][j][i].M2 -= dtodx1*(flux_m2r - flux_m2l);
+#ifndef BAROTROPIC
+            pG->U[ks][j][i].E -= dtodx1*(x1Flux[j][i  ].d*(phic - phil) +
+                                         x1Flux[j][i+1].d*(phir - phic));
+#endif
+        }
+    }
+
+    /* Add fluxes and source terms due to (d/dx2) terms  */
+
+    for (j=js; j<=je; j++){
+        for (i=is; i<=ie; i++){
+            phic = pG->par_Phi[ks][j][i];
+            phil = 0.5*(pG->par_Phi[ks][j-1][i] + pG->par_Phi[ks][j  ][i]);
+            phir = 0.5*(pG->par_Phi[ks][j  ][i] + pG->par_Phi[ks][j+1][i]);
+
+            /* gx and gy centered at L and R x2-faces */
+            gxl = 0.25*((pG->par_Phi[ks][j-1][i-1] - pG->par_Phi[ks][j-1][i+1]) +
+                        (pG->par_Phi[ks][j  ][i-1] - pG->par_Phi[ks][j  ][i+1]) )/(pG->dx1);
+            gxr = 0.25*((pG->par_Phi[ks][j  ][i-1] - pG->par_Phi[ks][j  ][i+1]) +
+                        (pG->par_Phi[ks][j+1][i-1] - pG->par_Phi[ks][j+1][i+1]) )/(pG->dx1);
+
+            gyl = (pG->par_Phi[ks][j-1][i] - pG->par_Phi[ks][j  ][i])/(pG->dx2);
+            gyr = (pG->par_Phi[ks][j  ][i] - pG->par_Phi[ks][j+1][i])/(pG->dx2);
+
+            /* momentum fluxes in x2.  2nd term is needed only if Jean's swindle used */
+            flux_m1l = gyl*gxl/four_pi_G;
+            flux_m1r = gyr*gxr/four_pi_G;
+
+            flux_m2l = 0.5*(gyl*gyl-gxl*gxl)/four_pi_G + grav_mean_rho*phil;
+            flux_m2r = 0.5*(gyr*gyr-gxr*gxr)/four_pi_G + grav_mean_rho*phir;
+
+            /* Update momenta and energy with d/dx2 terms  */
+            pG->U[ks][j][i].M1 -= dtodx2*(flux_m1r - flux_m1l);
+            pG->U[ks][j][i].M2 -= dtodx2*(flux_m2r - flux_m2l);
+#ifndef BAROTROPIC
+            pG->U[ks][j][i].E -= dtodx2*(x2Flux[j  ][i].d*(phic - phil) +
+                                         x2Flux[j+1][i].d*(phir - phic));
+#endif
+        }
+    }
+
+    /* Save mass fluxes in Grid structure for source term correction in main loop */
+    for (j=js; j<=je+1; j++) {
+        for (i=is; i<=ie+1; i++) {
+            pG->x1MassFlux[ks][j][i] = x1Flux[j][i].d;
+            pG->x2MassFlux[ks][j][i] = x2Flux[j][i].d;
+        }
+    }
+#endif /* PARTICLE_SELF_GRAVITY */
+#endif /* PARTICLE_SELF_GRAVITY_ON_GAS */
     
     /*--- Step 11c -----------------------------------------------------------------
      * Add source terms for optically thin cooling

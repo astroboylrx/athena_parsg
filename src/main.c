@@ -493,7 +493,19 @@ int main(int argc, char *argv[])
         time0 = tbuf.tms_utime + tbuf.tms_stime;
     else
         time0 = clock();
-    
+
+    /* RL: to output the potential of particle self-gravity */
+#ifdef PARTICLE_SELF_GRAVITY
+    for (nl=0; nl<(Mesh.NLevels); nl++){
+        for (nd=0; nd<(Mesh.DomainsPerLevel[nl]); nd++){
+            if (Mesh.Domain[nl][nd].Grid != NULL){
+                (*ParticleSelfGrav)(&(Mesh.Domain[nl][nd]));
+                bvals_particle_self_gravity(&(Mesh.Domain[nl][nd]));
+                Calculate_Force_SG(&(Mesh.Domain[nl][nd]));
+            }
+        }
+    }
+#endif
     /* Force output of everything (by passing last argument of data_output = 1) */
     
     if (ires==0) data_output(&Mesh, 1);
@@ -620,6 +632,15 @@ int main(int argc, char *argv[])
                     (*SelfGrav)(&(Mesh.Domain[nl][nd]));
                     bvals_grav(&(Mesh.Domain[nl][nd]));
                     selfg_fc(&(Mesh.Domain[nl][nd]));
+                }
+            }
+        }
+#endif
+#if defined(PARTICLE_SELF_GRAVITY) && defined(PARTICLE_SELF_GRAVITY_ON_GAS)
+        for (nl=0; nl<(Mesh.NLevels); nl++){
+            for (nd=0; nd<(Mesh.DomainsPerLevel[nl]); nd++){
+                if (Mesh.Domain[nl][nd].Grid != NULL){
+                    particle_selfg_fc(&(Mesh.Domain[nl][nd]));
                 }
             }
         }

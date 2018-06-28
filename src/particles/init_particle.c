@@ -54,6 +54,12 @@ void init_particle(MeshS *pM)
     long size = 1000, size1 = 1, size2 = 1;
     DomainS *pD;
     GridS   *pG;
+
+#ifdef PARTICLE_SELF_GRAVITY_ON_GAS
+#ifndef PARTICLE_SELF_GRAVITY
+    ath_error("[init_particle]: PARTICLE_SELF_GRAVITY_ON_GAS requires PARTICLE_SELF_GRAVITY\n");
+#endif
+#endif
     
     pD = (DomainS*)&(pM->Domain[0][0]);  /* set ptr to Domain */
     pG = pD->Grid;          /* set ptr to Grid */

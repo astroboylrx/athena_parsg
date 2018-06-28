@@ -5496,12 +5496,20 @@ void Fargo(DomainS *pD)
 #endif
         
         /* allocate memory for send/receive buffers in MPI parallel calculations */
-        
+        // RL: add loop over all grids
 #ifdef MPI_PARALLEL
-        size1 = nghost*pG->Nx[1]*(pG->Nx[2]+1)*(NREMAP+NSCALARS);
+        for (nl=0; nl<(pM->NLevels); nl++){
+            for (nd=0; nd<(pM->DomainsPerLevel[nl]); nd++){
+                if (pM->Domain[nl][nd].Grid != NULL) { /* there is a Grid on this proc */
+                    pG=pM->Domain[nl][nd].Grid;          /* set pointer to Grid */
+
+                    size1 = MAX(size1, nghost*pG->Nx[1]*(pG->Nx[2]+1)*(NREMAP+NSCALARS));
 #ifdef FARGO
-        size2 = nfghost*(pG->Nx[0]+1)*(pG->Nx[2]+1)*(NFARGO+NSCALARS);
+                    size2 = MAX(size2, nfghost*(pG->Nx[0]+1)*(pG->Nx[2]+1)*(NFARGO+NSCALARS));
 #endif
+                }
+            }
+        }
         size = MAX(size1,size2);
         
         if((send_buf = (double*)malloc(size*sizeof(double))) == NULL)

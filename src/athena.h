@@ -305,6 +305,12 @@ typedef struct Grid_s{
     Real ***x1MassFlux;           /*!< x1 mass flux for source term correction */
     Real ***x2MassFlux;           /*!< x2 mass flux for source term correction */
     Real ***x3MassFlux;           /*!< x3 mass flux for source term correction */
+#else
+#if defined(PARTICLE_SELF_GRAVITY) && defined(PARTICLE_SELF_GRAVITY_ON_GAS)
+    Real ***x1MassFlux;           /*!< x1 mass flux for source term correction */
+    Real ***x2MassFlux;           /*!< x2 mass flux for source term correction */
+    Real ***x3MassFlux;           /*!< x3 mass flux for source term correction */
+#endif
 #endif /* GRAVITY */
     Real MinX[3];       /*!< min(x) in each dir on this Grid [0,1,2]=[x1,x2,x3] */
     Real MaxX[3];       /*!< max(x) in each dir on this Grid [0,1,2]=[x1,x2,x3] */
@@ -335,7 +341,7 @@ typedef struct Grid_s{
 #endif /* PARTICLES */
     
 #ifdef PARTICLE_SELF_GRAVITY
-    Real ***par_Phi; /*!< grid centered gravitational potential for particles */
+    Real ***par_Phi, ***par_Phi_old; /*!< grid centered gravitational potential for particles */
     Real ***par_Phi_x; /*!<grav. potential for particles on left x face of grid cell */
     Real ***par_Phi_y; /*!<grav. potential for particles on left y face of grid cell */
     Real ***par_Phi_z; /*!<grav. potential for particles on left z face of grid cell */

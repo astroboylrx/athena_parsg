@@ -24,7 +24,7 @@ Real d_MIN = TINY_NUMBER;    /*!< density floor */
 
 GravPotFun_t StaticGravPot = NULL;
 CoolingFun_t CoolingFunc = NULL;
-#ifdef SELF_GRAVITY
+#if defined(SELF_GRAVITY) || defined(PARTICLE_SELF_GRAVITY_ON_GAS)
 Real four_pi_G, grav_mean_rho;    /*!< 4\pi G and mean density in domain */
 #endif
 
@@ -90,7 +90,7 @@ extern Real d_MIN;
 
 extern GravPotFun_t StaticGravPot;
 extern CoolingFun_t CoolingFunc;
-#ifdef SELF_GRAVITY
+#if defined(SELF_GRAVITY) || defined(PARTICLE_SELF_GRAVITY_ON_GAS)
 extern Real four_pi_G, grav_mean_rho;
 #endif
 
