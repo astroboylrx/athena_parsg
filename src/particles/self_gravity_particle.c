@@ -146,6 +146,9 @@ void Calculate_Force_SG(DomainS *pD)
     int j, js = pG->js, je = pG->je;
     int k, ks = pG->ks, ke = pG->ke;
     int dim = 0;
+    Real dbldx1i = 1./(2.*pG->dx1);
+    Real dbldx2i = 1./(2.*pG->dx2);
+    Real dbldx3i = 1./(2.*pG->dx3);
 
     /* Calculate the dimensions  */
     if(pG->Nx[0] > 1) dim++;
@@ -160,21 +163,50 @@ void Calculate_Force_SG(DomainS *pD)
     switch(dim) {
 
         case 2:
-            for (j=jlp+2; j<=jup-1; j++) {
-                for (i=ilp+2; i<=iup-1; i++) {
-                    pG->par_gx[ks][j][i] = -(pG->par_Phi[ks][j][i+1]-pG->par_Phi[ks][j][i-1])/(2.*pG->dx1);
-                    pG->par_gy[ks][j][i] = -(pG->par_Phi[ks][j+1][i]-pG->par_Phi[ks][j-1][i])/(2.*pG->dx2);
+            for (j=jlp; j<=jup; j++) {
+                for (i=ilp+1; i<=iup-1; i++) {
+                    pG->par_gx[ks][j][i] = -(pG->par_Phi[ks][j][i+1]-pG->par_Phi[ks][j][i-1])*dbldx1i;
                 }
             }
+            for (j=jlp+1; j<=jup-1; j++) {
+                for (i=ilp; i<=iup; i++) {
+                    pG->par_gy[ks][j][i] = -(pG->par_Phi[ks][j+1][i]-pG->par_Phi[ks][j-1][i])*dbldx2i;
+                }
+            }
+            for (j = jlp; j <= jup; j++) {
+                pG->par_gx[ks][j][0] = -(pG->par_Phi[ks][j][1]-pG->par_Phi[ks][j][iup-2*nghost])*dbldx1i;
+                pG->par_gx[ks][j][iup] = -(pG->par_Phi[ks][j][2*nghost]-pG->par_Phi[ks][j][iup-1])*dbldx1i;
+            }
+            for (i = ilp; i <= iup; i++) {
+                pG->par_gy[ks][0][i] = -(pG->par_Phi[ks][1][i]-pG->par_Phi[ks][jup-2*nghost][i])*dbldx2i;
+                pG->par_gy[ks][jup][i] = -(pG->par_Phi[ks][2*nghost][i]-pG->par_Phi[ks][jup-1][i])*dbldx2i;
+            }
+
+            /* RL: for debug
+            FILE *fp = fopen("par_gxy.txt", "w");
+            for (j = jlp; j <= jup; j++) {
+                for (i = ilp; i <= iup; i++) {
+                    fprintf(fp, "%16.8e", pG->par_gx[ks][j][i]);
+                }
+                fprintf(fp, "\n");
+            }
+            for (j = jlp; j <= jup; j++) {
+                for (i = ilp; i <= iup; i++) {
+                    fprintf(fp, "%16.8e", pG->par_gy[ks][j][i]);
+                }
+                fprintf(fp, "\n");
+            }
+            fclose(fp); //*/
+
             break;
 
         case 3:
             for (k=klp+2; k<=kup-1; k++) {
                 for (j=jlp+2; j<=jup-1; j++) {
                     for (i=ilp+2; i<=iup-1; i++) {
-                        pG->par_gx[k][j][i] = -(pG->par_Phi[k][j][i+1]-pG->par_Phi[k][j][i-1])/(2.*pG->dx1);
-                        pG->par_gy[k][j][i] = -(pG->par_Phi[k][j+1][i]-pG->par_Phi[k][j-1][i])/(2.*pG->dx2);
-                        pG->par_gz[k][j][i] = -(pG->par_Phi[k+1][j][i]-pG->par_Phi[k-1][j][i])/(2.*pG->dx3);
+                        pG->par_gx[k][j][i] = -(pG->par_Phi[k][j][i+1]-pG->par_Phi[k][j][i-1])*dbldx1i;
+                        pG->par_gy[k][j][i] = -(pG->par_Phi[k][j+1][i]-pG->par_Phi[k][j-1][i])*dbldx2i;
+                        pG->par_gz[k][j][i] = -(pG->par_Phi[k+1][j][i]-pG->par_Phi[k-1][j][i])*dbldx3i;
                     }
                 }
             }
@@ -294,6 +326,13 @@ void selfg_particle_fft_2d(DomainS *pD)
 
     /* deposit ghost zone values into the boundary zones */
     exchange_gpcouple(pD, 0);
+
+    /* add gas density to consider gas+particle self-gravity */
+    //for (k=klp; k<=kup; k++)
+    //    for (j=jlp; j<=jup; j++)
+    //        for (i=ilp; i<=iup; i++) {
+    //            pG->Coup[k][j][i].grid_d += pG->U[k][j][i].d;
+    //        }
 
     /* Copy current potential into old */
 

@@ -71,7 +71,7 @@ void Integrate_Particles(DomainS *pD)
     long p;                       /* particle index */
     Real dv1, dv2, dv3, ts, t1;   /* amount of velocity update, stopping time */
     Real3Vect cell1;              /* one over dx1, dx2, dx3 */
-    int i,j,k;
+    int i,j,k, dim=0;
     GridS *pG = pD->Grid;         /* set ptr to Grid */
     
     /* Initialization */
@@ -166,20 +166,6 @@ void Integrate_Particles(DomainS *pD)
         //    }
         
     } /* end of the for loop */
-
-#ifdef PARTICLE_SELF_GRAVITY_AS_FEEDBACK
-    //  RL: apply particle self-gravity to gas along with feedback
-    for (k=klp; k<=kup; k++) {
-        for (j = jlp; j <= jup; j++) {
-            for (i = ilp; i <= iup; i++) {
-                // pG->Coup[k][j][i].grid_d serves as dhalf (gas density at half timestep)
-                pG->Coup[k][j][i].fb1 -= pG->Coup[k][j][i].grid_d * pG->par_gx[k][j][i] * pG->dt;
-                pG->Coup[k][j][i].fb2 -= pG->Coup[k][j][i].grid_d * pG->par_gy[k][j][i] * pG->dt;
-                pG->Coup[k][j][i].fb3 -= pG->Coup[k][j][i].grid_d * pG->par_gz[k][j][i] * pG->dt; // should be 0 for dim=2
-            }
-        }
-    }
-#endif
     
     /* output the status */
     ath_pout(0, "In processor %d, there are %ld particles.\n",
@@ -654,13 +640,6 @@ void feedback_predictor(DomainS *pD)
                 pG->Coup[k][j][i].fb1 *= stiffness;
                 pG->Coup[k][j][i].fb2 *= stiffness;
                 pG->Coup[k][j][i].fb3 *= stiffness;
-
-#ifdef PARTICLE_SELF_GRAVITY_AS_FEEDBACK
-                // RL: apply particle self-gravity to gas along with feedback
-                pG->Coup[k][j][i].fb1 -= pG->U[k][j][i].d * pG->par_gx[k][j][i] * hdt;
-                pG->Coup[k][j][i].fb2 -= pG->U[k][j][i].d * pG->par_gy[k][j][i] * hdt;
-                pG->Coup[k][j][i].fb3 -= pG->U[k][j][i].d * pG->par_gz[k][j][i] * hdt; // should be 0 for dim=2
-#endif
             }
         }
     }

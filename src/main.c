@@ -473,6 +473,18 @@ int main(int argc, char *argv[])
         }
     }
 #endif
+    /* RL: to output the potential of particle self-gravity */
+#ifdef PARTICLE_SELF_GRAVITY
+    for (nl=0; nl<(Mesh.NLevels); nl++){
+        for (nd=0; nd<(Mesh.DomainsPerLevel[nl]); nd++){
+            if (Mesh.Domain[nl][nd].Grid != NULL){
+                (*ParticleSelfGrav)(&(Mesh.Domain[nl][nd]));
+                bvals_particle_self_gravity(&(Mesh.Domain[nl][nd]));
+                Calculate_Force_SG(&(Mesh.Domain[nl][nd]));
+            }
+        }
+    }
+#endif
     
     /*--- Step 8. ----------------------------------------------------------------*/
     /* Setup complete, output initial conditions */
@@ -494,18 +506,6 @@ int main(int argc, char *argv[])
     else
         time0 = clock();
 
-    /* RL: to output the potential of particle self-gravity */
-#ifdef PARTICLE_SELF_GRAVITY
-    for (nl=0; nl<(Mesh.NLevels); nl++){
-        for (nd=0; nd<(Mesh.DomainsPerLevel[nl]); nd++){
-            if (Mesh.Domain[nl][nd].Grid != NULL){
-                (*ParticleSelfGrav)(&(Mesh.Domain[nl][nd]));
-                bvals_particle_self_gravity(&(Mesh.Domain[nl][nd]));
-                Calculate_Force_SG(&(Mesh.Domain[nl][nd]));
-            }
-        }
-    }
-#endif
     /* Force output of everything (by passing last argument of data_output = 1) */
     
     if (ires==0) data_output(&Mesh, 1);
@@ -660,7 +660,7 @@ int main(int argc, char *argv[])
         }
         
         dt_done = Mesh.dt;
-        
+        //data_output(&Mesh, 1);
         /*--- Step 9i. ---------------------------------------------------------------*/
         /* Boundary values must be set after time is updated for t-dependent BCs.
          * With SMR, ghost zones at internal fine/coarse boundaries set by Prolongate */

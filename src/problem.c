@@ -214,7 +214,20 @@ void problem(DomainS *pDomain)
 
     if (ipert == 2) {
         kx = nwave * 2*PI/Lx; // numbers below from nwave=1, Lx=0.31415926, Lz=0.100
-
+        /*
+        Rewx = +1.6825440675e-17 * amp * mratio;
+        Imwx = +2.4802076698e-03 * amp * mratio;
+        Rewy = +9.2784939546e-17 * amp * mratio;
+        Imwy = -1.2555559944e-02 * amp * mratio;
+      Rerhog = +2.4850927045e-03 * amp * mratio;
+      Imrhog = -1.6658492028e-17 * amp * mratio;
+        Reux = -9.3455085050e-19 * amp * mratio;
+        Imux = +6.1635459858e-06 * amp * mratio;
+        Reuy = +9.1853361081e-17 * amp * mratio;
+        Imuy = -1.2493861943e-02 * amp * mratio;
+        s = +4.9629313344e-02; // -2.7693764675e-16j
+        //*/
+        //
         Rewx = +8.0693440922e-20 * amp * mratio;
         Imwx = +2.4814655941e-03 * amp * mratio;
         Rewy = -1.1385632082e-17 * amp * mratio;
@@ -225,7 +238,8 @@ void problem(DomainS *pDomain)
         Imux = +6.1729134298e-06 * amp * mratio;
         Reuy = -1.2807371299e-17 * amp * mratio;
         Imuy = -1.2500230316e-02 * amp * mratio;
-        s = +4.9629312729e-02; // -2.9413912698e-17j
+        s = +4.9629313344e-02; // -2.7693764675e-16j
+        //*/
         tstop0[0] = 0.1;
         mratio = 1.0;
     }
@@ -233,6 +247,21 @@ void problem(DomainS *pDomain)
     if (ipert == 3) {
         kx = nwave * 2*PI/Lx; // numbers below from nwave=1, Lx=0.31415926, Lz=0.100
 
+        //
+        Rewx = +4.3248966766e-16 * amp * mratio;
+        Imwx = +2.4985449147e-04 * amp * mratio;
+        Rewy = +2.1533097626e-14 * amp * mratio;
+        Imwy = -1.2525098549e-02 * amp * mratio;
+      Rerhog = +2.4911816318e-03 * amp * mratio;
+      Imrhog = -4.3034531484e-15 * amp * mratio;
+        Reux = -6.8790079398e-19 * amp * mratio;
+        Imux = +6.2243291974e-07 * amp * mratio;
+        Reuy = +2.1534832627e-14 * amp * mratio;
+        Imuy = -1.2524475484e-02 * amp * mratio;
+        s = +4.9996244258e-03; // -7.9869654406e-15j
+        //*/
+
+        /*
         Rewx = +2.6179543140e-16 * amp * mratio;
         Imwx = +2.4998121700e-04 * amp * mratio;
         Rewy = +1.2951784747e-14 * amp * mratio;
@@ -244,6 +273,7 @@ void problem(DomainS *pDomain)
         Reuy = +1.2953519749e-14 * amp * mratio;
         Imuy = -1.2530859384e-02 * amp * mratio;
         s = +4.9996244252e-03; // -4.8166881181e-15j
+        //*/
         tstop0[0] = 0.01;
         mratio = 1.0;
     }
@@ -357,6 +387,64 @@ void problem(DomainS *pDomain)
         mratio = 0.12;
     }
 
+    if (ipert == 10) {
+        kx = nwave * 2*PI/Lx; // numbers below from nwave=1, Lx=0.31415926, Lz=0.100
+
+        Rewx = -2.9619149101e-15 * amp * mratio;
+        Imwx = +1.2406487444e-06 * amp * mratio;
+        Rewy = -2.9651949832e-13 * amp * mratio;
+        Imwy = -2.4875934707e-02 * amp * mratio;
+      Rerhog = +1.2468827517e-05 * amp * mratio;
+      Imrhog = +2.9800089949e-14 * amp * mratio;
+        Reux = -8.5563671690e-19 * amp * mratio;
+        Imux = +7.7336753209e-14 * amp * mratio;
+        Reuy = -2.9652333825e-13 * amp * mratio;
+        Imuy = -2.4875931621e-02 * amp * mratio;
+
+        s = +1.2406485629e-07; // +2.9330499700e-16j
+        tstop0[0] = 0.005;
+        mratio = 0.005;
+    }
+
+    if (ipert == 11) { // RL: this is gas+dust case
+        kx = nwave * 2*PI/Lx;  // numbers below from nwave=1, Lx=0.31415926, Lz=0.100
+
+        Rewx = +2.1905354956e-17 * amp * mratio;
+        Imwx = +2.4938425883e-03 * amp * mratio;
+        Rewy = +9.7884481371e-17 * amp * mratio;
+        Imwy = -1.2562267722e-02 * amp * mratio;
+      Rerhog = +2.5000151533e-03 * amp * mratio;
+      Imrhog = -1.9129106412e-17 * amp * mratio;
+        Reux = +8.3278670621e-19 * amp * mratio;
+        Imux = +6.2346442607e-06 * amp * mratio;
+        Reuy = +9.6585225855e-17 * amp * mratio;
+        Imuy = -1.2500232230e-02 * amp * mratio;
+
+        s = +4.9876852617e-02; // -4.3720054947e-16j
+        tstop0[0] = 0.1;
+        mratio = 1.0;
+    }
+
+    if (ipert == 12) { // RL: this is gas+dust gas
+        kx = nwave * 2*PI/Lx;  // numbers below from nwave=1, Lx=0.31415926, Lz=0.100
+
+        Rewx = -1.0133298018e-16 * amp * mratio;
+        Imwx = +1.1473962319e-03 * amp * mratio;
+        Rewy = -4.9175557398e-16 * amp * mratio;
+        Imwy = -1.9279121550e-02 * amp * mratio;
+      Rerhog = +7.5044423202e-04 * amp * mratio;
+      Imrhog = +6.4716513807e-17 * amp * mratio;
+        Reux = -2.2025288442e-19 * amp * mratio;
+        Imux = +2.5831706521e-07 * amp * mratio;
+        Reuy = -4.9551389942e-16 * amp * mratio;
+        Imuy = -1.9235024214e-02 * amp * mratio;
+
+        s = +6.8843775089e-03; // +5.7984311710e-16j
+        tstop0[0] = 0.1;
+        mratio = 0.3;
+    }
+
+
     // convert to line density
     grproperty[0].m = rho0 * mratio;
     ath_pout(0, "%d: m = %e; growth rate = %e\n", myID_Comm_world, grproperty[0].m, s);
@@ -373,8 +461,8 @@ void problem(DomainS *pDomain)
                 pGrid->U[pGrid->ks][j][i].M1 = 0.0;
                 pGrid->U[pGrid->ks][j][i].M3 = 0.0;
             } else if (ipert >= 2) {
-                pGrid->U[pGrid->ks][j][i].M1 = Reux * cos(kx * x1) - Imux * sin(kx * x1);
-                pGrid->U[pGrid->ks][j][i].M3 = Reuy * cos(kx * x1) - Imuy * sin(kx * x1);
+                pGrid->U[pGrid->ks][j][i].M1 = pGrid->U[pGrid->ks][j][i].d * (Reux * cos(kx * x1) - Imux * sin(kx * x1));
+                pGrid->U[pGrid->ks][j][i].M3 = pGrid->U[pGrid->ks][j][i].d * (Reuy * cos(kx * x1) - Imuy * sin(kx * x1));
             }
 
             pGrid->U[pGrid->ks][j][i].M2 = 0.0;
@@ -411,7 +499,7 @@ void problem(DomainS *pDomain)
                     x2p = x2l+pGrid->dx2/Npar*(jp+0.5);
 
                     pGrid->particle[p].property = 0;
-                    pGrid->particle[p].x1 = x1p - amp * sin(kx * x1p) / kx;
+                    pGrid->particle[p].x1 = x1p - amp * sin(kx * x1p) / kx;// + amp*amp * sin(2*kx * x1p) / (2*kx);
                     pGrid->particle[p].x2 = x2p;
                     pGrid->particle[p].x3 = x3p;
 

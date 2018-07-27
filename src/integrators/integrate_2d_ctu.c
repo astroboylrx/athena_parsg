@@ -183,7 +183,16 @@ void integrate_2d_ctu(DomainS *pD)
 #ifdef FEEDBACK
     feedback_predictor(pD);
     exchange_gpcouple(pD,1);
-#endif
+#ifdef PARTICLE_SELF_GRAVITY_AS_FEEDBACK
+    for (j = jlp; j <= jup; j++) {
+        for (i = ilp; i <= iup; i++) {
+            pG->Coup[ks][j][i].fb1 -= pG->U[ks][j][i].d * pG->par_gx[ks][j][i] * hdt;
+            pG->Coup[ks][j][i].fb2 -= pG->U[ks][j][i].d * pG->par_gy[ks][j][i] * hdt;
+            pG->Coup[ks][j][i].fb3 -= pG->U[ks][j][i].d * pG->par_gz[ks][j][i] * hdt; // should be 0 for dim=2
+        }
+    }
+#endif /* PARTICLE_SELF_GRAVITY_AS_FEEDBACK */
+#endif /* FEEDBACK */
     
     /*=== STEP 1: Compute L/R x1-interface states and 1D x1-Fluxes ===============*/
     
@@ -1461,11 +1470,22 @@ void integrate_2d_ctu(DomainS *pD)
     Integrate_Particles(pD);
 #ifdef FEEDBACK
     exchange_gpcouple(pD, 2);
-#endif
-#endif
+
+#ifdef PARTICLE_SELF_GRAVITY_AS_FEEDBACK
+    for (j = jlp; j <= jup; j++) {
+        for (i = ilp; i <= iup; i++) {
+            // here pG->Coup[k][j][i].grid_d equals dhalf (gas density at half timestep)
+            pG->Coup[ks][j][i].fb1 -= pG->Coup[ks][j][i].grid_d * pG->par_gx[ks][j][i] * pG->dt;
+            pG->Coup[ks][j][i].fb2 -= pG->Coup[ks][j][i].grid_d * pG->par_gy[ks][j][i] * pG->dt;
+            pG->Coup[ks][j][i].fb3 -= pG->Coup[ks][j][i].grid_d * pG->par_gz[ks][j][i] * pG->dt; // should be 0 for dim=2
+        }
+    }
+#endif /* PARTICLE_SELF_GRAVITY_AS_FEEDBACK */
+#endif /* FEEDBACK */
+#endif /* PARTICLES */
     
     /*=== STEP 9: Compute 2D x1-Flux, x2-Flux ====================================*/
-    
+
     /*--- Step 9a ------------------------------------------------------------------
      * Compute maximum wavespeeds in multidimensions (eta in eq. 10 from Sanders et
      *  al. (1998)) for H-correction

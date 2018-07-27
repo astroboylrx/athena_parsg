@@ -73,6 +73,8 @@ int  property_all(const GrainS *gr, const GrainAux *grsub);
 #ifdef PARTICLE_SELF_GRAVITY
 VDFun_t particle_self_gravity_init(MeshS *pM);
 #ifdef PARTICLE_SELF_GRAVITY_USING_FFT
+void selfg_particle_fft_2d_init(MeshS *pM);
+void selfg_particle_fft_2d(DomainS *pD);
 void selfg_particle_fft_3d_init(MeshS *pM);
 void selfg_particle_fft_3d(DomainS *pD);
 #endif
