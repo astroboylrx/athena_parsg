@@ -580,7 +580,7 @@ int main(int argc, char *argv[])
         /*--- Step 9c. ---------------------------------------------------------------*/
         /* Compute gravitational potential of particle density */
         
-#ifdef PARTICLE_SELF_GRAVITY
+#if defined(PARTICLE_SELF_GRAVITY) && !defined(SECOND_ORDER_PARTICLE_SELF_GRAVITY)
         for (nl=0; nl<(Mesh.NLevels); nl++){
             for (nd=0; nd<(Mesh.DomainsPerLevel[nl]); nd++){
                 if (Mesh.Domain[nl][nd].Grid != NULL){

@@ -50,6 +50,14 @@ int ncell;
 /* Flag to determine whether or not to employ outflow boundaries in z */
 int zbc_out;
 
+#ifdef PARTICLE_SELF_GRAVITY
+/* function pointer to particle self-gravity, set at runtime */
+VDFun_t ParticleSelfGrav;
+
+/* Flag to determine whether to bin particle mass into grid density */
+int distribute_mass;
+#endif
+
 #ifdef SHEARING_BOX
 /*! \var Real vshear
  *  \brief Shear velocity */
@@ -93,6 +101,14 @@ extern int ncell;
 
 /* Flag to determine whether or not to employ outflow boundaries in z */
 extern int zbc_out;
+
+#ifdef PARTICLE_SELF_GRAVITY
+/* function pointer to particle self-gravity, set at runtime */
+extern VDFun_t ParticleSelfGrav;
+
+/* Flag to determine whether to bin particle mass into grid density */
+extern int distribute_mass;
+#endif
 
 #ifdef SHEARING_BOX
 /*! \var Real vshear

@@ -178,6 +178,7 @@ void exchange_gpcouple(DomainS *pD, short lab)
      * lab = 0: particle binning for output purpose
      * lab = 1: predictor step of feedback exchange
      * lab = 2: corrector step of feedback exchange
+     * lab = 3: particle binning for self-gravity (only density)
      * All the operations in this routine are performed on the temporary array,
      * which will be copied back to the main array GPCoup at the end.
      *----------------------------------------------------------------------------*/
@@ -200,6 +201,24 @@ void exchange_gpcouple(DomainS *pD, short lab)
                         myCoup[k][j][i].U[3]=pG->Coup[k][j][i].grid_d;
                     }}}
             break;
+
+        case 3: /* particle binning for self-gravity (only density) */
+#if defined(PARTICLE_SELF_GRAVITY) && defined(SECOND_ORDER_PARTICLE_SELF_GRAVITY)
+
+            NVar = 4; NExc = 1; NOfst = 0;
+
+            for (k=klp; k<=kup; k++) {
+                for (j=jlp; j<=jup; j++) {
+                    for (i=ilp; i<=iup; i++) {
+                        myCoup[k][j][i].U[0] = 0;
+                        myCoup[k][j][i].U[1] = 0;
+                        myCoup[k][j][i].U[2] = 0;
+                        myCoup[k][j][i].U[3] = pG->Coup[k][j][i].grid_d;
+                    }}}
+            break;
+#else
+            ath_perr(-1,"[exchange_GPCouple]: lab must be equal to 0, 1, or 2!\n");
+#endif
             
 #ifdef FEEDBACK
         case 1: /* predictor step of feedback exchange */
@@ -234,7 +253,7 @@ void exchange_gpcouple(DomainS *pD, short lab)
                         myCoup[k][j][i].U[3]=pG->Coup[k][j][i].Eloss;
                     }}}
             break;
-            
+
         default:
             ath_perr(-1,"[exchange_GPCouple]: lab must be equal to 0, 1, or 2!\n");
 #else
@@ -635,6 +654,7 @@ void exchange_gpcouple(DomainS *pD, short lab)
      * lab = 0: particle binning for output purpose
      * lab = 1: predictor step of feedback exchange
      * lab = 2: corrector step of feedback exchange
+     * lab = 3: particle binning for self-gravity (only density)
      *----------------------------------------------------------------------------*/
     
     switch (lab) {
@@ -648,7 +668,18 @@ void exchange_gpcouple(DomainS *pD, short lab)
                         pG->Coup[k][j][i].grid_d = myCoup[k][j][i].U[3];
                     }}}
             break;
-            
+
+#if defined(PARTICLE_SELF_GRAVITY) && defined(SECOND_ORDER_PARTICLE_SELF_GRAVITY)
+        case 3:  /* particle binning for self-gravity (only density) */
+            for (k=kb; k<=kt; k++) {
+                for (j=jb; j<=jt; j++) {
+                    for (i=ib; i<=it; i++) {
+                        pG->Coup[k][j][i].grid_d = myCoup[k][j][i].U[3];
+                    }}}
+            break;
+#else
+            ath_perr(-1,"[exchange_GPCouple]: lab must be equal to 0, 1, or 2!\n");
+#endif
 #ifdef FEEDBACK
         case 1: /* predictor step of feedback exchange */
             for (k=kb; k<=kt; k++) {

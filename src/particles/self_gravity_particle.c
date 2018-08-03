@@ -59,7 +59,6 @@ static ath_fft_data *work=NULL, *work2=NULL;
  *   selfg_particle_fft_obc_3d_init   - initialzation for outflow self-gravity solver
  *====================================================================================*/
 int interp_force(GridS *pG, Real weight[3][3][3], int is, int js, int ks, Real *gxp, Real *gyp, Real *gzp);
-void distr_mass(DomainS *pD, Real mass, Real weight[3][3][3], int is, int js, int ks);
 
 /*----------------------------------------------------------------------------*/
 /*! \fn void Get_Force_SG(GridS *pG, Real x1, Real x2, Real x3, Real3Vect cell1)
@@ -295,37 +294,37 @@ void selfg_particle_fft_2d(DomainS *pD)
     Real3Vect cell1;
 
     /* Here, we map the mass of the particles to a grid density */
+    if (distribute_mass == 1) {
+        /* convenient expressions */
+        if (pG->Nx[0] > 1) cell1.x1 = 1.0 / pG->dx1;
+        else cell1.x1 = 0.0;
 
-    /* convenient expressions */
-    if (pG->Nx[0] > 1)  cell1.x1 = 1.0/pG->dx1;
-    else                cell1.x1 = 0.0;
+        if (pG->Nx[1] > 1) cell1.x2 = 1.0 / pG->dx2;
+        else cell1.x2 = 0.0;
 
-    if (pG->Nx[1] > 1)  cell1.x2 = 1.0/pG->dx2;
-    else                cell1.x2 = 0.0;
+        if (pG->Nx[2] > 1) cell1.x3 = 1.0 / pG->dx3;
+        else cell1.x3 = 0.0;
 
-    if (pG->Nx[2] > 1)  cell1.x3 = 1.0/pG->dx3;
-    else                cell1.x3 = 0.0;
+        /* initialization */
+        for (k = klp; k <= kup; k++)
+            for (j = jlp; j <= jup; j++)
+                for (i = ilp; i <= iup; i++) {
+                    pG->Coup[k][j][i].grid_d = 0.0;
+                }
 
-    /* initialization */
-    for (k=klp; k<=kup; k++)
-        for (j=jlp; j<=jup; j++)
-            for (i=ilp; i<=iup; i++) {
-                pG->Coup[k][j][i].grid_d = 0.0;
-            }
+        for (p = 0; p < pG->nparticle; p++) {/* loop over all particles */
+            gr = &(pG->particle[p]);
 
-    for (p=0; p<pG->nparticle; p++)
-    {/* loop over all particles */
-        gr = &(pG->particle[p]);
+            /* Get weight */
+            getweight(pG, gr->x1, gr->x2, gr->x3, cell1, weight, &isw, &jsw, &ksw);
 
-        /* Get weight */
-        getweight(pG, gr->x1, gr->x2, gr->x3, cell1, weight, &isw, &jsw, &ksw);
-
-        /* Calculate particle density on the grid */
-        distr_mass(pD,grproperty[gr->property].m,weight,isw,jsw,ksw);
+            /* Calculate particle density on the grid */
+            distr_mass(pD, grproperty[gr->property].m, weight, isw, jsw, ksw);
+        }
     }
 
     /* deposit ghost zone values into the boundary zones */
-    exchange_gpcouple(pD, 0);
+    exchange_gpcouple(pD, 3);
 
     /* add gas density to consider gas+particle self-gravity */
     //for (k=klp; k<=kup; k++)
@@ -1410,10 +1409,12 @@ VDFun_t particle_self_gravity_init(MeshS *pM)
         case 2:
 #ifdef PARTICLE_SELF_GRAVITY_USING_FFT
             selfg_particle_fft_2d_init(pM);
+            ParticleSelfGrav = selfg_particle_fft_2d;
             return selfg_particle_fft_2d;
 #endif
 #ifdef PARTICLE_SELF_GRAVITY_USING_FFT_DISK
             selfg_particle_fft_disk_2d_init(pM);
+            ParticleSelfGrav = selfg_particle_fft_disk_2d;
             return selfg_particle_fft_disk_2d;
 #endif
             break;
@@ -1422,14 +1423,17 @@ VDFun_t particle_self_gravity_init(MeshS *pM)
 
 #ifdef PARTICLE_SELF_GRAVITY_USING_FFT
             selfg_particle_fft_3d_init(pM);
+            ParticleSelfGrav = selfg_particle_fft_3d;
             return selfg_particle_fft_3d;
 #endif
 #ifdef PARTICLE_SELF_GRAVITY_USING_FFT_OBC
             selfg_particle_fft_obc_3d_init(pM);
+            ParticleSelfGrav = selfg_particle_fft_obc_3d;
             return selfg_particle_fft_obc_3d;
 #endif
 #ifdef PARTICLE_SELF_GRAVITY_USING_FFT_DISK
             selfg_particle_fft_disk_3d_init(pM);
+            ParticleSelfGrav = selfg_particle_fft_disk_3d;
             return selfg_particle_fft_disk_3d;
 #endif
     }

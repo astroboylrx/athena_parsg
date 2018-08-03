@@ -185,6 +185,7 @@ void init_particle(MeshS *pM)
         }
     }
 
+    distribute_mass = 1;
 
     return;
     

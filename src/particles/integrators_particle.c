@@ -73,6 +73,11 @@ void Integrate_Particles(DomainS *pD)
     Real3Vect cell1;              /* one over dx1, dx2, dx3 */
     int i,j,k, dim=0;
     GridS *pG = pD->Grid;         /* set ptr to Grid */
+#ifdef SECOND_ORDER_PARTICLE_SELF_GRAVITY
+    Real weight[3][3][3];
+    int isw,jsw,ksw;
+    Real3Vect xhalf;
+#endif
     
     /* Initialization */
 #ifdef FEEDBACK
@@ -88,7 +93,43 @@ void Integrate_Particles(DomainS *pD)
     
     /* delete all ghost particles */
     Delete_Ghost(pG);
-    
+
+#if defined(PARTICLE_SELF_GRAVITY) && defined(SECOND_ORDER_PARTICLE_SELF_GRAVITY)
+
+    /* initialization */
+    for (k = klp; k <= kup; k++)
+        for (j = jlp; j <= jup; j++)
+            for (i = ilp; i <= iup; i++) {
+                pG->Coup[k][j][i].grid_d = 0.0;
+            }
+
+    p = 0;
+    while (p<pG->nparticle) {
+        curG = &(pG->particle[p]);
+        /* step 1: predict of the particle position after half a time step */
+        if (pG->Nx[0] > 1)  xhalf.x1 = curG->x1+0.5*curG->v1*pG->dt;
+        else xhalf.x1 = curG->x1;
+        if (pG->Nx[1] > 1)  xhalf.x2 = curG->x2+0.5*curG->v2*pG->dt;
+        else xhalf.x2 = curG->x2;
+        if (pG->Nx[2] > 1)  xhalf.x3 = curG->x3+0.5*curG->v3*pG->dt;
+        else xhalf.x3 = curG->x3;
+
+        /* Get weight */
+        getweight(pG, xhalf.x1, xhalf.x2, xhalf.x3, cell1, weight, &isw, &jsw, &ksw);
+
+        /* Calculate particle density on the grid */
+        distr_mass(pD, grproperty[curG->property].m, weight, isw, jsw, ksw);
+        p++;
+    }
+    distribute_mass = 0;
+
+    (*ParticleSelfGrav)(pD);
+    bvals_particle_self_gravity(pD);
+    Calculate_Force_SG(pD);
+
+    distribute_mass = 1;
+#endif
+
     p = 0;
     while (p<pG->nparticle)
     {/* loop over all particles */
@@ -102,7 +143,11 @@ void Integrate_Particles(DomainS *pD)
                 break;
                 
             case 2: /* 2nd order semi-implicit integrator */
-                int_par_semimp(pD, pG, curG, cell1, &dv1, &dv2, &dv3, &ts, p);
+                int_par_semimp(pD, pG, curG, cell1,
+#ifdef SECOND_ORDER_PARTICLE_SELF_GRAVITY
+                        &xhalf,
+#endif
+                        &dv1, &dv2, &dv3, &ts, p);
                 break;
                 
             case 3: /* 2nd order fully implicit integrator */
@@ -143,7 +188,11 @@ void Integrate_Particles(DomainS *pD)
         
         /* Step 3: calculate feedback force to the gas */
 #ifdef FEEDBACK
-        feedback_corrector(pG, curG, curP, cell1, dv1, dv2, dv3, ts, p);
+        feedback_corrector(pG, curG, curP, cell1,
+#ifdef SECOND_ORDER_PARTICLE_SELF_GRAVITY
+                           xhalf,
+#endif
+                           dv1, dv2, dv3, ts, p);
 #endif /* FEEDBACK */
         
         /* Step 4: Final update of the particle */
@@ -333,6 +382,9 @@ void int_par_fulimp(DomainS *pD, GridS *pG, GrainS *curG, Real3Vect cell1,
  *   dv1,dv2,dv3: velocity update
  */
 void int_par_semimp(DomainS *pD, GridS *pG, GrainS *curG, Real3Vect cell1,
+#ifdef SECOND_ORDER_PARTICLE_SELF_GRAVITY
+                    Real3Vect *xhalf,
+#endif
                     Real *dv1, Real *dv2, Real *dv3, Real *ts, int p)
 {
     Real3Vect fd, fr, ft;	/* drag force and other forces, total force */
@@ -370,7 +422,12 @@ void int_par_semimp(DomainS *pD, GridS *pG, GrainS *curG, Real3Vect cell1,
     
     /* Step 2.5: Invoke self-gravity of particles */
 #ifdef PARTICLE_SELF_GRAVITY
+#ifdef SECOND_ORDER_PARTICLE_SELF_GRAVITY
+    xhalf->x1 = x1n; xhalf->x2 = x2n; xhalf->x3 = x3n;
+    fsg = Get_Force_SG(pG, x1n, x2n, x3n, cell1);
+#else
     fsg = Get_Force_SG(pG, curG->x1, curG->x2, curG->x3, cell1);
+#endif
 #endif
     
     ft.x1 = fd.x1+fr.x1;
@@ -659,6 +716,9 @@ void feedback_predictor(DomainS *pD)
  * Output: pG: the array of drag forces exerted by the particle is updated
  */
 void feedback_corrector(GridS *pG, GrainS *gri, GrainS *grf, Real3Vect cell1,
+#ifdef SECOND_ORDER_PARTICLE_SELF_GRAVITY
+                        Real3Vect xhalf,
+#endif
                         Real dv1, Real dv2, Real dv3, Real ts, int p)
 {
     int is, js, ks;
@@ -683,7 +743,11 @@ void feedback_corrector(GridS *pG, GrainS *gri, GrainS *grf, Real3Vect cell1,
     fb = Get_Force(pG, x1, x2, x3, v1, v2, v3);
     
 #ifdef PARTICLE_SELF_GRAVITY
+#ifdef SECOND_ORDER_PARTICLE_SELF_GRAVITY
+    fsg = Get_Force_SG(pG, xhalf.x1, xhalf.x2, xhalf.x3, cell1);
+#else
     fsg = Get_Force_SG(pG, x1, x2, x3, cell1);
+#endif
     fb.x1 += fsg.x1;
     fb.x2 += fsg.x2;
     fb.x3 += fsg.x3;

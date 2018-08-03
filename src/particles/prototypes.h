@@ -55,12 +55,18 @@ void Integrate_Particles(DomainS *pD);
 void int_par_exp   (DomainS *pD, GridS *pG, GrainS *curG, Real3Vect cell1,
                     Real *dv1, Real *dv2, Real *dv3, Real *ts, int p);
 void int_par_semimp(DomainS *pD, GridS *pG, GrainS *curG, Real3Vect cell1,
+#ifdef SECOND_ORDER_PARTICLE_SELF_GRAVITY
+                    Real3Vect *xhalf,
+#endif
                     Real *dv1, Real *dv2, Real *dv3, Real *ts, int p);
 void int_par_fulimp(DomainS *pD, GridS *pG, GrainS *curG, Real3Vect cell1,
                     Real *dv1, Real *dv2, Real *dv3, Real *ts, int p);
 #ifdef FEEDBACK
 void feedback_predictor(DomainS *pD);
 void feedback_corrector(GridS *pG, GrainS *gri, GrainS *grf, Real3Vect cell1,
+#ifdef SECOND_ORDER_PARTICLE_SELF_GRAVITY
+                        Real3Vect xhalf,
+#endif
                         Real dv1, Real dv2, Real dv3, Real ts, int p);
 #endif
 
@@ -86,6 +92,7 @@ void selfg_particle_fft_obc_3d(DomainS *pD)
 void selfg_particle_fft_disk_2d(DomainS *pD);
 void selfg_particle_fft_disk_3d(DomainS *pD);
 #endif
+void distr_mass(DomainS *pD, Real mass, Real weight[3][3][3], int is, int js, int ks);
 void Calculate_Force_SG(DomainS *pD);
 Real3Vect Get_Force_SG(GridS *pG, Real x1, Real x2, Real x3, Real3Vect cell1);
 Real3Vect Get_Force_SG_Direct(GridS *pG, Real x1, Real x2, Real x3, int p);
