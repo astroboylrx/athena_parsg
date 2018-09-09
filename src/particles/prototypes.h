@@ -85,8 +85,10 @@ void selfg_particle_fft_3d_init(MeshS *pM);
 void selfg_particle_fft_3d(DomainS *pD);
 #endif
 #ifdef PARTICLE_SELF_GRAVITY_USING_FFT_OBC
+void selfg_particle_fft_obc_2d_init(MeshS *pM);
+void selfg_particle_fft_obc_2d(DomainS *pD);
 void selfg_particle_fft_obc_3d_init(MeshS *pM);
-void selfg_particle_fft_obc_3d(DomainS *pD)
+void selfg_particle_fft_obc_3d(DomainS *pD);
 #endif
 #ifdef PARTICLE_SELF_GRAVITY_USING_FFT_DISK
 void selfg_particle_fft_disk_2d(DomainS *pD);

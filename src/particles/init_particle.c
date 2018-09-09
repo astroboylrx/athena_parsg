@@ -168,7 +168,6 @@ void init_particle(MeshS *pM)
     } else { /* 2D */
         ShBoxCoord = xz;
     }
-#endif
 
     if (ShBoxCoord == xy) {
         // RL: add the assignment of zbc_out here. BCFlag_?x3 should both be 2 or not (for now)
@@ -184,6 +183,7 @@ void init_particle(MeshS *pM)
             zbc_out = 0;
         }
     }
+#endif
 
     distribute_mass = 1;
 
