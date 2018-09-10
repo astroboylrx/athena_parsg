@@ -1474,9 +1474,9 @@ void integrate_2d_ctu(DomainS *pD)
 #ifdef PARTICLE_SELF_GRAVITY_AS_FEEDBACK
     for (j = jlp; j <= jup; j++) {
         for (i = ilp; i <= iup; i++) {
-            pG->Coup[ks][j][i].fb1 -= dhalf[ks][j][i] * pG->par_gx[ks][j][i] * pG->dt;
-            pG->Coup[ks][j][i].fb2 -= dhalf[ks][j][i] * pG->par_gy[ks][j][i] * pG->dt;
-            pG->Coup[ks][j][i].fb3 -= dhalf[ks][j][i] * pG->par_gz[ks][j][i] * pG->dt; // should be 0 for dim=2
+            pG->Coup[ks][j][i].fb1 -= dhalf[j][i] * pG->par_gx[ks][j][i] * pG->dt;
+            pG->Coup[ks][j][i].fb2 -= dhalf[j][i] * pG->par_gy[ks][j][i] * pG->dt;
+            pG->Coup[ks][j][i].fb3 -= dhalf[j][i] * pG->par_gz[ks][j][i] * pG->dt; // should be 0 for dim=2
         }
     }
 #endif /* PARTICLE_SELF_GRAVITY_AS_FEEDBACK */

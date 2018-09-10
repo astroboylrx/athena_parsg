@@ -447,18 +447,18 @@ void problem(DomainS *pDomain)
     if (ipert == 13) { // RL: this is dust only case -- dust self-gravity only affects dust
         kx = nwave * 2*PI/Lx; // numbers below from nwave=1, Lx=0.4
 
-        Rewx = +1.5931330590e-16 * amp * mratio;
-        Imwx = +1.4719788508e-03 * amp * mratio;
-        Rewy = +8.1423010864e-16 * amp * mratio;
-        Imwy = -2.4459750012e-02 * amp * mratio;
-      Rerhog = -2.8257353220e-03 * amp * mratio;
-      Imrhog = -1.3502192259e-16 * amp * mratio;
-        Reux = -1.3711899932e-18 * amp * mratio;
-        Imux = -1.2478267896e-06 * amp * mratio;
-        Reuy = +8.1724457822e-16 * amp * mratio;
-        Imuy = -2.4403117666e-02 * amp * mratio;
+        Rewx = +2.3853839433e-16 * amp * mratio;
+        Imwx = +1.4541284804e-03 * amp * mratio;
+        Rewy = +1.1682631783e-15 * amp * mratio;
+        Imwy = -2.4558004961e-02 * amp * mratio;
+      Rerhog = +1.2107566573e-03 * amp * mratio;
+      Imrhog = -1.9422676180e-16 * amp * mratio;
+        Reux = -8.7789147175e-20 * amp * mratio;
+        Imux = +5.2817872148e-07 * amp * mratio;
+        Reuy = +1.1692284041e-15 * amp * mratio;
+        Imuy = -2.4502126711e-02 * amp * mratio;
 
-        s = +6.9365369161e-03; // -7.5759435690e-16j
+        s = +6.8524190269e-03; // -1.0730805443e-15j
         tstop0[0] = 0.1;
         mratio = 0.3;
     }

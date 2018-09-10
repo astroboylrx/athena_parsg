@@ -203,7 +203,7 @@ void exchange_gpcouple(DomainS *pD, short lab)
             break;
 
         case 3: /* particle binning for self-gravity (only density) */
-#if defined(PARTICLE_SELF_GRAVITY) && defined(SECOND_ORDER_PARTICLE_SELF_GRAVITY)
+#ifdef PARTICLE_SELF_GRAVITY
 
             NVar = 4; NExc = 1; NOfst = 0;
 
@@ -669,7 +669,7 @@ void exchange_gpcouple(DomainS *pD, short lab)
                     }}}
             break;
 
-#if defined(PARTICLE_SELF_GRAVITY) && defined(SECOND_ORDER_PARTICLE_SELF_GRAVITY)
+#ifdef PARTICLE_SELF_GRAVITY
         case 3:  /* particle binning for self-gravity (only density) */
             for (k=kb; k<=kt; k++) {
                 for (j=jb; j<=jt; j++) {

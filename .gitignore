@@ -1,3 +1,6 @@
 # directories
 .idea
 cmake-build-debug
+
+# problem generator
+src/problem.c
