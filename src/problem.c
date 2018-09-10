@@ -1,1 +1,0 @@
-prob/par_sgi2d.c
