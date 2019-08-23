@@ -1,6 +1,6 @@
 #include "copyright.h"
 /*============================================================================*/
-/*! \file parsg_SGIrho2d.c
+/*! \file par_sgi2d.c
  *  \brief Problem generator for a coupled system of dust-gas with dust
  *   self-gravity on the uniform density background derived from TI14.
  *
@@ -35,15 +35,15 @@
 #include "particles/prototypes.h"
 
 #ifndef SHEARING_BOX
-#error : The parsg_SGIrho2d problem requires shearing-box to be enabled.
+#error : The par_sgi2d problem requires shearing-box to be enabled.
 #endif /* SHEARING_BOX */
 
 #ifndef PARTICLES
-#error : The parsg_SGIrho2d problem requires particles to be enabled.
+#error : The par_sgi2d problem requires particles to be enabled.
 #endif /* PARTICLES */
 
 #ifndef ISOTHERMAL
-#error : The parsg_SGIrho2d problem requires isothermal equation of state.
+#error : The par_sgi2d problem requires isothermal equation of state.
 #endif /* ISOTHERMAL */
 
 /*------------------------ filewide global variables -------------------------*/
@@ -119,16 +119,16 @@ void problem(DomainS *pDomain)
     long int iseed = myID_Comm_world; /* Initialize on the first call to ran2 */
 
     if (pDomain->Nx[1] == 1) {
-        ath_error("[parsg_SGIrho2d]: parsg_SGIrho2d only works for 2D problem.\n");
+        ath_error("[par_sgi2d]: par_sgi2d only works for 2D problem.\n");
     }
     if (pDomain->Nx[2] > 1) {
-        ath_error("[parsg_SGIrho2d]: parsg_SGIrho2d only works for 2D problem.\n");
+        ath_error("[par_sgi2d]: par_sgi2d only works for 2D problem.\n");
     }
 #ifdef MPI_PARALLEL
     int ierr;
     if (pDomain->NGrid[1] > 2) {
         ath_error(
-                "[parsg_SGIrho2d]: The z-domain can not be decomposed into more than 2 grids\n");
+                "[par_sgi2d]: The z-domain can not be decomposed into more than 2 grids\n");
     }
 #endif
 #ifdef PARTICLE_SELF_GRAVITY
@@ -178,7 +178,7 @@ void problem(DomainS *pDomain)
 
 #ifdef PARTICLE_SELF_GRAVITY_ON_GAS
 #ifndef PARTICLE_SELF_GRAVITY
-    ath_error("[parsg_SGIrho2d]: PARTICLE_SELF_GRAVITY_ON_GAS requires PARTICLE_SELF_GRAVITY\n");
+    ath_error("[par_sgi2d]: PARTICLE_SELF_GRAVITY_ON_GAS requires PARTICLE_SELF_GRAVITY\n");
 #endif
     four_pi_G = four_pi_G_par;
     grav_mean_rho = 1.0;
@@ -186,7 +186,7 @@ void problem(DomainS *pDomain)
 
     /* particle number */
     if (npartypes != 1) {
-        ath_error("[parsg_SGIrho2d]: This test only allows ONE particle species!\n");
+        ath_error("[par_sgi2d]: This test only allows ONE particle species!\n");
     }
     Npar  = (long)(par_geti("particle","parnumgrid"));
     Npar2 = SQR(Npar);
@@ -204,7 +204,7 @@ void problem(DomainS *pDomain)
 #ifdef FEEDBACK
     mratio = par_getd_def("problem","mratio",0.0); /* total mass fraction */
     if (mratio < 0.0) {
-        ath_error("[parsg_SGIrho2d]: mratio must be positive!\n");
+        ath_error("[par_sgi2d]: mratio must be positive!\n");
     }
 #else
     mratio = 0.0;
@@ -642,7 +642,7 @@ void problem_read_restart(MeshS *pM, FILE *fp)
 
 #ifdef PARTICLE_SELF_GRAVITY_ON_GAS
 #ifndef PARTICLE_SELF_GRAVITY
-    ath_error("[parsg_SGIrho2d]: PARTICLE_SELF_GRAVITY_ON_GAS requires PARTICLE_SELF_GRAVITY\n");
+    ath_error("[par_sgi2d]: PARTICLE_SELF_GRAVITY_ON_GAS requires PARTICLE_SELF_GRAVITY\n");
 #endif
     four_pi_G = four_pi_G_par;
     grav_mean_rho = rho0;
@@ -943,7 +943,7 @@ static void strat_ix2(GridS *pG)
         il = pG->is;
     }
     if (pG->Nx[2] > 1){
-        ath_error("[strat_ix2]: parsg_SGIrho2d only works for 2D problem.\n");
+        ath_error("[strat_ix2]: par_sgi2d only works for 2D problem.\n");
     }
 
     for (j=1; j<=nghost; j++) {
@@ -1015,7 +1015,7 @@ static void strat_ox2(GridS *pG)
         il = pG->is;
     }
     if (pG->Nx[2] > 1){
-        ath_error("[strat_ox2]: parsg_SGIrho2d only works for 2D problem.\n");
+        ath_error("[strat_ox2]: par_sgi2d only works for 2D problem.\n");
     }
 
     for (j=1; j<=nghost; j++) {
