@@ -95,6 +95,8 @@ extern Real expr_V2(const GridS *pG, const int i, const int j, const int k);
 static Real ztop, zbtm;
 /* Total mass in grid */
 static Real mass;
+/* Surface density ratio */
+static Real Z;
 /* Apply a density floor - useful for large |z| regions */
 static Real D_FLOOR = 1.e-8;
 
@@ -229,6 +231,7 @@ void problem(DomainS *pDomain)
     pwind = par_getd_def("problem","pwind",0.0);   /* power law index */
     if (mratio < 0.0)
         ath_error("[parsg_strat2d]: mratio must be positive!\n");
+    Z = mratio;
 
     epsum = 0.0;
     for (i=0; i<npartypes; i++)
@@ -273,8 +276,11 @@ void problem(DomainS *pDomain)
     for (j=pGrid->js; j<=pGrid->je; j++) {
         for (i=pGrid->is; i<=pGrid->ie; i++) {
             cc_pos(pGrid,i,j,pGrid->ks,&x1,&x2,&x3);
-
+#ifdef PARTICLE_SELF_GRAVITY_AS_FEEDBACK
+            rhog = exp(-0.5*SQR(1/ScaleHg)*(SQR(x2)+sqrt(2*PI)*Z*ScaleHg*four_pi_G_par*fabs(x2)));
+#else
             rhog = exp(-0.5*SQR(x2/ScaleHg));
+#endif
             pGrid->U[pGrid->ks][j][i].d = rhog;
 
             if (ipert != 1) {/* NSH velocity */
@@ -470,8 +476,8 @@ void problem_read_restart(MeshS *pM, FILE *fp)
 
     /* If using outflow boundaries, have to enroll them here too */
     if (zbc_out == 1) {
-        set_bvals_particle_fun(left_x3, strat_ix2);
-        set_bvals_particle_fun(right_x3, strat_ox2);
+        set_bvals_particle_fun(left_x2, strat_ix2);
+        set_bvals_particle_fun(right_x2, strat_ox2);
     }
 
     /* Calculate total mass on mesh */
@@ -494,8 +500,7 @@ void problem_read_restart(MeshS *pM, FILE *fp)
 
     if(myID_Comm_world==0){  /* I'm the parent */
 
-        dVol = (pD->MaxX[0]-pD->MinX[0])
-               *(pD->MaxX[1]-pD->MinX[1])*(pD->MaxX[2]-pD->MinX[2]);
+        dVol = (pD->MaxX[0]-pD->MinX[0])*(pD->MaxX[1]-pD->MinX[1]);
         my_mtot /= dVol;
 
         /* calculate the mass conversion ratio */
@@ -600,16 +605,19 @@ void Userforce_particle(Real3Vect *ft, const Real x1, const Real x2, const Real 
 
     ft->x1 -= 2.0*(vsc1 + vsc2*SQR(x2))*Omega_0;
 
-    if(x2 > ztop)
-        z = x2-Lz;
-    else if (x2 < zbtm)
-        z = x2+Lz;
-    else
-        z = x2;
-
-    fac = Lg/(0.5*Lz+Lg-fabs(z));
-    ft->x2 -= SQR(Omega_0)*z*(1.0-SQR(fac)*fac); /* 3rd order sharp */
-//  ft->x2 -= SQR(Omega_0)*z*(1.0-SQR(fac));  /* 2nd order sharp */
+    if (zbc_out == 1) {
+        ft->x2 -= SQR(Omega_0)*x2;
+    } else {
+        if(x2 > ztop)
+            z = x2-Lz;
+        else if (x2 < zbtm)
+            z = x2+Lz;
+        else
+            z = x2;
+        fac = Lg/(0.5*Lz+Lg-fabs(z));
+        ft->x2 -= SQR(Omega_0)*z*(1.0-SQR(fac)*fac); /* 3rd order sharp */
+        //  ft->x2 -= SQR(Omega_0)*z*(1.0-SQR(fac));  /* 2nd order sharp */
+    }
 
     return;
 }
@@ -753,7 +761,11 @@ static void strat_ix2(GridS *pG)
             csq = Iso_csound2;
 #endif /* ADIABATIC */
             /* Now extrapolate the density to balance gravity assuming a constant temperature in the ghost zones */
+#ifdef PARTICLE_SELF_GRAVITY_AS_FEEDBACK
+            pG->U[ks][js-j][i].d = pG->U[ks][js][i].d*exp(-(x2*x2-x2b*x2b)/(2.0*csq/(Omega_0*Omega_0)) - sqrt(2*PI)*Z*four_pi_G_par*(fabs(x2)-fabs(x2b))/(2.0*Iso_csound/Omega_0));
+#else
             pG->U[ks][js-j][i].d = pG->U[ks][js][i].d*exp(-(x2*x2-x2b*x2b)/(2.0*csq/(Omega_0*Omega_0)));
+#endif
             /* Copy the velocities, but not the momenta --- important because of the density extrapolation above */
             pG->U[ks][js-j][i].M1 = pG->U[ks][js][i].M1/pG->U[ks][js][i].d*pG->U[ks][js-j][i].d;
             /* If there's inflow into the grid, set the normal velocity to zero */
@@ -826,7 +838,11 @@ static void strat_ox2(GridS *pG)
             csq = Iso_csound2;
 #endif /* ADIABATIC */
             /* Now extrapolate the density to balance gravity assuming a constant temperature in the ghost zones */
+#ifdef PARTICLE_SELF_GRAVITY_AS_FEEDBACK
+            pG->U[ke][je+j][i].d = pG->U[ke][je][i].d*exp(-(x2*x2-x2t*x2t)/(2.0*csq/(Omega_0*Omega_0)) - sqrt(2*PI)*Z*four_pi_G_par*(fabs(x2)-fabs(x2t))/(2.0*Iso_csound/Omega_0));
+#else
             pG->U[ke][je+j][i].d = pG->U[ke][je][i].d*exp(-(x2*x2-x2t*x2t)/(2.0*csq/(Omega_0*Omega_0)));
+#endif
             /* Copy the velocities, but not the momenta --- important because of the density extrapolation above */
             pG->U[ke][je+j][i].M1 = pG->U[ke][je][i].M1/pG->U[ke][je][i].d*pG->U[ke][je+j][i].d;
             /* If there's inflow into the grid, set the normal velocity to zero */

@@ -183,10 +183,10 @@ void init_particle(MeshS *pM)
             zbc_out = 0;
         }
     }
-#endif
-
+#endif /* SHEARING_BOX */
+#ifdef PARTICLE_SELF_GRAVITY
     distribute_mass = 1;
-
+#endif
     return;
     
 on_error:
