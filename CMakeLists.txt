@@ -14,7 +14,7 @@ include(src/CMakeLists.txt)
 
 # add MacPorts gcc header path
 if (APPLE)
-    target_include_directories(${PROJECT_NAME} PUBLIC /opt/local/include/gcc7)
+    #target_include_directories(${PROJECT_NAME} PUBLIC /opt/local/include/gcc)
 endif()
 if (UNIX AND NOT APPLE)
     target_include_directories(${PROJECT_NAME} PUBLIC /usr/include)

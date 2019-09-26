@@ -244,6 +244,27 @@ void problem(DomainS *pDomain)
         mratio = 1.0;
     }
 
+    // new calculations with mpmath for better precision
+    // the oscillation of the lowest perturbation does not go away
+    // though it still decrease with increasing resolution
+    if (ipert == 2) {
+        kx = nwave * 2*PI/Lx; // numbers below from nwave=1, Lx=0.4
+
+        Rewx = -0.00000000000000000000e+00 * amp * mratio;
+        Imwx = +3.15947618747362346872e-03 * amp * mratio;
+        Rewy = -0.00000000000000000000e+00 * amp * mratio;
+        Imwy = -1.60188152103039639640e-02 * amp * mratio;
+      Rerhog = +4.02650604781582162339e-03 * amp * mratio;
+      Imrhog = -0.00000000000000000000e+00 * amp * mratio;
+        Reux = -0.00000000000000000000e+00 * amp * mratio;
+        Imux = +1.27216499767926207273e-05 * amp * mratio;
+        Reuy = -0.00000000000000000000e+00 * amp * mratio;
+        Imuy = -1.59403410762549643809e-02 * amp * mratio;
+        s = +4.96289358987951206847e-02; // -0.00000000000000000000e+00j
+        tstop0[0] = 0.1;
+        mratio = 1.0;
+    }
+
     if (ipert == 3) {
         kx = nwave * 2*PI/Lx; // numbers below from nwave=1, Lx=0.31415926, Lz=0.100
 
