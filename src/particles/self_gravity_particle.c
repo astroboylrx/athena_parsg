@@ -328,20 +328,23 @@ void selfg_particle_fft_2d(DomainS *pD)
     /* deposit ghost zone values into the boundary zones */
     exchange_gpcouple(pD, 3);
 
+#ifdef PLUS_GAS_SELF_GRAVITY
     /* add gas density to consider gas+particle self-gravity */
-    //for (k=klp; k<=kup; k++)
-    //    for (j=jlp; j<=jup; j++)
-    //        for (i=ilp; i<=iup; i++) {
-    //            pG->Coup[k][j][i].grid_d += pG->U[k][j][i].d;
-    //        }
+    for (k=klp; k<=kup; k++)
+        for (j=jlp; j<=jup; j++)
+            for (i=ilp; i<=iup; i++) {
+                pG->Coup[k][j][i].grid_d += pG->U[k][j][i].d;
+            }
+#endif
 
+#ifdef PARTICLE_SELF_GRAVITY_ON_GAS
     /* Copy current potential into old */
-
     for (j=js-nghost; j<=je+nghost; j++){
         for (i=is-nghost; i<=ie+nghost; i++){
             pG->par_Phi_old[ks][j][i] = pG->par_Phi[ks][j][i];
         }
     }
+#endif
 
     /* Forward FFT of 4\piG*d */
 
@@ -696,13 +699,23 @@ void selfg_particle_fft_obc_2d(DomainS *pD)
     /* deposit ghost zone values into the boundary zones */
     exchange_gpcouple(pD, 3);
 
-    /* Copy current potential into old */
+#ifdef PLUS_GAS_SELF_GRAVITY
+    /* add gas density to consider gas+particle self-gravity */
+    for (k=klp; k<=kup; k++)
+        for (j=jlp; j<=jup; j++)
+            for (i=ilp; i<=iup; i++) {
+                pG->Coup[k][j][i].grid_d += pG->U[k][j][i].d;
+            }
+#endif
 
+#ifdef PARTICLE_SELF_GRAVITY_ON_GAS
+    /* Copy current potential into old */
     for (j=js-nghost; j<=je+nghost; j++){
         for (i=is-nghost; i<=ie+nghost; i++){
             pG->par_Phi_old[ks][j][i] = pG->par_Phi[ks][j][i];
         }
     }
+#endif
 
     /* Loop over the index offsets (0 for even, 1 for odd) */
     for (joff=0; joff<=1; joff++) {
@@ -1040,6 +1053,23 @@ void selfg_particle_fft_disk_2d(DomainS *pD)
     /* deposit ghost zone values into the boundary zones */
     exchange_gpcouple(pD, 0);
 
+#ifdef PLUS_GAS_SELF_GRAVITY
+    /* add gas density to consider gas+particle self-gravity */
+    for (k=klp; k<=kup; k++)
+        for (j=jlp; j<=jup; j++)
+            for (i=ilp; i<=iup; i++) {
+                pG->Coup[k][j][i].grid_d += pG->U[k][j][i].d;
+            }
+#endif
+
+#ifdef PARTICLE_SELF_GRAVITY_ON_GAS
+    /* Copy current potential into old */
+    for (j=js-nghost; j<=je+nghost; j++){
+        for (i=is-nghost; i<=ie+nghost; i++){
+            pG->par_Phi_old[ks][j][i] = pG->par_Phi[ks][j][i];
+        }
+    }
+#endif
 
     /* first time through: compute coefficients of poisson kernel and dky*/
 
@@ -1080,15 +1110,6 @@ void selfg_particle_fft_disk_2d(DomainS *pD)
         }
         coeff_set=1; /* done computing coeffs */
     }
-
-    /* Copy current potential into old */
-    /*
-    for (j=js-nghost; j<=je+nghost; j++){
-        for (i=is-nghost; i<=ie+nghost; i++){
-            pG->par_Phi_old[ks][j][i] = pG->par_Phi[ks][j][i];
-        }
-    }
-     */
 
     /* Fill complex work arrays with 4\piG*d and 4\piG*d *exp(-i pi x2/Lperp) */
 

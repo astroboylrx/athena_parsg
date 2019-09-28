@@ -18,7 +18,7 @@
  *  FARGO is recommended.
  *
  * Reference:
- *   Bai & Stone, 2009, in preparation					      */
+ *   Li & Youdin 2019 in prep					      */
 /*============================================================================*/
 
 #include <float.h>
@@ -277,7 +277,11 @@ void problem(DomainS *pDomain)
         for (i=pGrid->is; i<=pGrid->ie; i++) {
             cc_pos(pGrid,i,j,pGrid->ks,&x1,&x2,&x3);
 #ifdef PARTICLE_SELF_GRAVITY_AS_FEEDBACK
+#ifdef PLUS_GAS_SELF_GRAVITY
+            rhog = exp(-0.5*SQR(1/ScaleHg)*(SQR(x2)+sqrt(2*PI)*Z*ScaleHg*four_pi_G_par*fabs(x2)+sqrt(2*PI)*ScaleHg*four_pi_G_par*(fabs(x2)*erf(fabs(x2)/sqrt(2.))+exp(-x2*x2/2.)*sqrt(2./PI))));
+#else
             rhog = exp(-0.5*SQR(1/ScaleHg)*(SQR(x2)+sqrt(2*PI)*Z*ScaleHg*four_pi_G_par*fabs(x2)));
+#endif
 #else
             rhog = exp(-0.5*SQR(x2/ScaleHg));
 #endif
@@ -762,7 +766,11 @@ static void strat_ix2(GridS *pG)
 #endif /* ADIABATIC */
             /* Now extrapolate the density to balance gravity assuming a constant temperature in the ghost zones */
 #ifdef PARTICLE_SELF_GRAVITY_AS_FEEDBACK
+#ifdef PLUS_GAS_SELF_GRAVITY
+            pG->U[ks][js-j][i].d = pG->U[ks][js][i].d*exp(-(x2*x2-x2b*x2b)/(2.0*csq/(Omega_0*Omega_0)) - sqrt(2*PI)*Z*four_pi_G_par*(fabs(x2)-fabs(x2b))/(2.0*Iso_csound/Omega_0) - sqrt(2*PI)*four_pi_G_par*(fabs(x2)*erf(fabs(x2)/sqrt(2.))+sqrt(2/PI)*exp(-x2*x2/2)-fabs(x2b)*erf(fabs(x2b)/sqrt(2.))-sqrt(2/PI)*exp(-x2b*x2b/2))/(2.0*Iso_csound/Omega_0));
+#else
             pG->U[ks][js-j][i].d = pG->U[ks][js][i].d*exp(-(x2*x2-x2b*x2b)/(2.0*csq/(Omega_0*Omega_0)) - sqrt(2*PI)*Z*four_pi_G_par*(fabs(x2)-fabs(x2b))/(2.0*Iso_csound/Omega_0));
+#endif
 #else
             pG->U[ks][js-j][i].d = pG->U[ks][js][i].d*exp(-(x2*x2-x2b*x2b)/(2.0*csq/(Omega_0*Omega_0)));
 #endif
@@ -839,7 +847,11 @@ static void strat_ox2(GridS *pG)
 #endif /* ADIABATIC */
             /* Now extrapolate the density to balance gravity assuming a constant temperature in the ghost zones */
 #ifdef PARTICLE_SELF_GRAVITY_AS_FEEDBACK
+#ifdef PLUS_GAS_SELF_GRAVITY
+            pG->U[ke][je+j][i].d = pG->U[ke][je][i].d*exp(-(x2*x2-x2t*x2t)/(2.0*csq/(Omega_0*Omega_0)) - sqrt(2*PI)*Z*four_pi_G_par*(fabs(x2)-fabs(x2t))/(2.0*Iso_csound/Omega_0) - sqrt(2*PI)*four_pi_G_par*(fabs(x2)*erf(fabs(x2)/sqrt(2.))+sqrt(2/PI)*exp(-x2*x2/2)-fabs(x2t)*erf(fabs(x2t)/sqrt(2.))-sqrt(2/PI)*exp(-x2t*x2t/2))/(2.0*Iso_csound/Omega_0));
+#else
             pG->U[ke][je+j][i].d = pG->U[ke][je][i].d*exp(-(x2*x2-x2t*x2t)/(2.0*csq/(Omega_0*Omega_0)) - sqrt(2*PI)*Z*four_pi_G_par*(fabs(x2)-fabs(x2t))/(2.0*Iso_csound/Omega_0));
+#endif
 #else
             pG->U[ke][je+j][i].d = pG->U[ke][je][i].d*exp(-(x2*x2-x2t*x2t)/(2.0*csq/(Omega_0*Omega_0)));
 #endif
