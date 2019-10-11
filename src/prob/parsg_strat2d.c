@@ -99,6 +99,8 @@ static Real mass;
 static Real Z;
 /* Apply a density floor - useful for large |z| regions */
 static Real D_FLOOR = 1.e-8;
+/* for all self-gravity */
+static Real Sigma_gas, Sigma_box, rho_0;
 
 /*=========================== PUBLIC FUNCTIONS =================================
  *============================================================================*/
@@ -162,6 +164,14 @@ void problem(DomainS *pDomain)
     vsc2 = vsc2 * Iso_csound;
 
     ScaleHg = Iso_csound/Omega_0;
+
+#if defined(PARTICLE_SELF_GRAVITY) && defined(PARTICLE_SELF_GRAVITY_AS_FEEDBACK) && defined(PLUS_GAS_SELF_GRAVITY)
+    rho_0 = par_getd_def("problem", "rho_0", 1.0);
+    Sigma_box = par_getd_def("problem", "Sigma_box", 1.0);
+    Sigma_gas = 1.0;
+#else
+    Sigma_gas = sqrt(2.0*PI)*ScaleHg;
+#endif
 
     /* particle number */
     Npar  = (long)(par_geti("particle","parnumgrid"));
@@ -243,7 +253,7 @@ void problem(DomainS *pDomain)
     for (i=0; i<npartypes; i++)
     {
         ep[i] = mratio*ep[i]/epsum;
-        grproperty[i].m = sqrt(2.0*PI)*ScaleHg/Lz*ep[i] * pGrid->Nx[0]*pGrid->Nx[1]/Npar;
+        grproperty[i].m = Sigma_gas/Lz*ep[i] * pGrid->Nx[0]*pGrid->Nx[1]/Npar;
         printf("ScaleHg=%f, Lz=%f, ep[%d]=%f, Npar=%ld, m=%f, ScaleHpar[%d]=%f\n", ScaleHg, Lz, i, ep[i], Npar, grproperty[i].m, i, ScaleHpar[i]); // RL: add a new line for output
     }
 #else
@@ -278,7 +288,7 @@ void problem(DomainS *pDomain)
             cc_pos(pGrid,i,j,pGrid->ks,&x1,&x2,&x3);
 #ifdef PARTICLE_SELF_GRAVITY_AS_FEEDBACK
 #ifdef PLUS_GAS_SELF_GRAVITY
-            rhog = exp(-0.5*SQR(1/ScaleHg)*(SQR(x2)+sqrt(2*PI)*Z*ScaleHg*four_pi_G_par*fabs(x2)+sqrt(2*PI)*ScaleHg*four_pi_G_par*(fabs(x2)*erf(fabs(x2)/sqrt(2.))+exp(-x2*x2/2.)*sqrt(2./PI))));
+            rhog = rho_0 * exp(-x2*x2/2. * (four_pi_G_par * rho_0 + 1) - four_pi_G_par/2.*Z*fabs(x2));
 #else
             rhog = exp(-0.5*SQR(1/ScaleHg)*(SQR(x2)+sqrt(2*PI)*Z*ScaleHg*four_pi_G_par*fabs(x2)));
 #endif
@@ -377,6 +387,10 @@ void problem(DomainS *pDomain)
     dpar_thresh = par_geti_def("problem","dpar_thresh",10.0);
 
     /* Calculate total mass on mesh */
+#if defined(PARTICLE_SELF_GRAVITY) && defined(PARTICLE_SELF_GRAVITY_AS_FEEDBACK) && defined(PLUS_GAS_SELF_GRAVITY)
+    mtot = Sigma_box * Lx;
+    if (pDomain->NGrid[1] == 2) mtot /= 2.;
+#else
     dVol = pGrid->dx1 * pGrid->dx2; // pGrid->dx3 = 0.0;
 
     for (j=pGrid->js; j<=pGrid->je; j++) {
@@ -385,7 +399,7 @@ void problem(DomainS *pDomain)
         }
     }
     mtot *= dVol;
-
+#endif
 #ifdef MPI_PARALLEL
     ierr = MPI_Reduce(&(mtot), &(my_mtot), 1,
                       MPI_DOUBLE, MPI_SUM, 0, pDomain->Comm_Domain);
@@ -435,7 +449,7 @@ void problem_read_restart(MeshS *pM, FILE *fp)
     DomainS *pD = (DomainS*)&(pM->Domain[0][0]);
     GridS *pG = pD->Grid;
     Real x1,x2,x3;
-    Real dVol,mtot=0.0,my_mtot;
+    Real ScaleHg,dVol,mtot=0.0,my_mtot;
     int i,j,k;
 #ifdef MPI_PARALLEL
     int ierr;
@@ -472,6 +486,16 @@ void problem_read_restart(MeshS *pM, FILE *fp)
     vsc1 = vsc1 * Iso_csound;
     vsc2 = vsc2 * Iso_csound;
 
+    ScaleHg = Iso_csound/Omega_0;
+
+#if defined(PARTICLE_SELF_GRAVITY) && defined(PARTICLE_SELF_GRAVITY_AS_FEEDBACK) && defined(PLUS_GAS_SELF_GRAVITY)
+    rho_0 = par_getd_def("problem", "rho_0", 1.0);
+    Sigma_box = par_getd_def("problem", "Sigma_box", 1.0);
+    Sigma_gas = 1.0;
+#else
+    Sigma_gas = sqrt(2.0*PI)*ScaleHg;
+#endif
+
     Npar  = (int)(sqrt(par_geti("particle","parnumgrid")));
     nlis = par_geti_def("problem","nlis",pG->Nx[0]*pG->Nx[1]);
     ntrack = par_geti_def("problem","ntrack",2000);
@@ -484,6 +508,10 @@ void problem_read_restart(MeshS *pM, FILE *fp)
         set_bvals_particle_fun(right_x2, strat_ox2);
     }
 
+#if defined(PARTICLE_SELF_GRAVITY) && defined(PARTICLE_SELF_GRAVITY_AS_FEEDBACK) && defined(PLUS_GAS_SELF_GRAVITY)
+    mtot = Sigma_box * Lx;
+    if (pD->NGrid[1] == 2) mtot /= 2.;
+#else
     /* Calculate total mass on mesh */
     dVol = pG->dx1 * pG->dx2;
 
@@ -494,6 +522,7 @@ void problem_read_restart(MeshS *pM, FILE *fp)
     }
 
     mtot *= dVol;
+#endif
 
 #ifdef MPI_PARALLEL
     ierr = MPI_Reduce(&(mtot), &(my_mtot), 1,
@@ -767,7 +796,7 @@ static void strat_ix2(GridS *pG)
             /* Now extrapolate the density to balance gravity assuming a constant temperature in the ghost zones */
 #ifdef PARTICLE_SELF_GRAVITY_AS_FEEDBACK
 #ifdef PLUS_GAS_SELF_GRAVITY
-            pG->U[ks][js-j][i].d = pG->U[ks][js][i].d*exp(-(x2*x2-x2b*x2b)/(2.0*csq/(Omega_0*Omega_0)) - sqrt(2*PI)*Z*four_pi_G_par*(fabs(x2)-fabs(x2b))/(2.0*Iso_csound/Omega_0) - sqrt(2*PI)*four_pi_G_par*(fabs(x2)*erf(fabs(x2)/sqrt(2.))+sqrt(2/PI)*exp(-x2*x2/2)-fabs(x2b)*erf(fabs(x2b)/sqrt(2.))-sqrt(2/PI)*exp(-x2b*x2b/2))/(2.0*Iso_csound/Omega_0));
+            pG->U[ks][js-j][i].d = pG->U[ks][js][i].d*exp(-(x2*x2-x2b*x2b)/2. * (four_pi_G_par*rho_0+1) - four_pi_G_par/2.*Z*(fabs(x2)-fabs(x2b)));
 #else
             pG->U[ks][js-j][i].d = pG->U[ks][js][i].d*exp(-(x2*x2-x2b*x2b)/(2.0*csq/(Omega_0*Omega_0)) - sqrt(2*PI)*Z*four_pi_G_par*(fabs(x2)-fabs(x2b))/(2.0*Iso_csound/Omega_0));
 #endif
@@ -782,7 +811,7 @@ static void strat_ix2(GridS *pG)
             } else {
                 pG->U[ks][js-j][i].M2 = pG->U[ks][js][i].M2/pG->U[ks][js][i].d*pG->U[ks][js-j][i].d;
             }
-            pG->U[ks][js-j][i].M3 = pG->U[ks][js][i].M3/pG->U[ks][js][i].d*pG->U[ks][js-k][i].d;
+            pG->U[ks][js-j][i].M3 = pG->U[ks][js][i].M3/pG->U[ks][js][i].d*pG->U[ks][js-j][i].d;
 #ifdef ADIABATIC
             press = pG->U[ks][js-j][i].d*csq;
             pG->U[ks][js-j][i].E = press/Gamma_1
@@ -848,7 +877,7 @@ static void strat_ox2(GridS *pG)
             /* Now extrapolate the density to balance gravity assuming a constant temperature in the ghost zones */
 #ifdef PARTICLE_SELF_GRAVITY_AS_FEEDBACK
 #ifdef PLUS_GAS_SELF_GRAVITY
-            pG->U[ke][je+j][i].d = pG->U[ke][je][i].d*exp(-(x2*x2-x2t*x2t)/(2.0*csq/(Omega_0*Omega_0)) - sqrt(2*PI)*Z*four_pi_G_par*(fabs(x2)-fabs(x2t))/(2.0*Iso_csound/Omega_0) - sqrt(2*PI)*four_pi_G_par*(fabs(x2)*erf(fabs(x2)/sqrt(2.))+sqrt(2/PI)*exp(-x2*x2/2)-fabs(x2t)*erf(fabs(x2t)/sqrt(2.))-sqrt(2/PI)*exp(-x2t*x2t/2))/(2.0*Iso_csound/Omega_0));
+            pG->U[ke][je+j][i].d = pG->U[ke][je][i].d*exp(-(x2*x2-x2t*x2t)/2. * (four_pi_G_par*rho_0+1) - four_pi_G_par/2.*Z*(fabs(x2)-fabs(x2t)));
 #else
             pG->U[ke][je+j][i].d = pG->U[ke][je][i].d*exp(-(x2*x2-x2t*x2t)/(2.0*csq/(Omega_0*Omega_0)) - sqrt(2*PI)*Z*four_pi_G_par*(fabs(x2)-fabs(x2t))/(2.0*Iso_csound/Omega_0));
 #endif
