@@ -105,7 +105,7 @@ extern Real Omega_0; /* Omega_0: rotating frequency of frame; Rc: Distance betwe
 #endif
 
 #ifdef PARTICLES
-extern Real alamcoeff, *grrhoa;
+extern Real alamcoeff, *grrhoa, stiff_thresh;
 extern TSFun_t     get_ts;
 extern WeightFun_t getweight;
 #endif

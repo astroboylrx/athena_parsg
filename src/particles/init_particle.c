@@ -183,6 +183,10 @@ void init_particle(MeshS *pM)
             zbc_out = 0;
         }
     }
+
+    // RL: get the stiffness threshold as a requirement for dt
+    stiff_thresh = par_getd_def("particle","stiff_thresh",3.);
+
 #endif /* SHEARING_BOX */
 #ifdef PARTICLE_SELF_GRAVITY
     distribute_mass = 1;

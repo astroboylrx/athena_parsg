@@ -49,6 +49,8 @@ int ncell;
 
 /* Flag to determine whether or not to employ outflow boundaries in z */
 int zbc_out;
+/* Threshold stiffness ensured by reducing dt */
+Real stiff_thresh;
 
 #ifdef PARTICLE_SELF_GRAVITY
 /* function pointer to particle self-gravity, set at runtime */
@@ -101,6 +103,8 @@ extern int ncell;
 
 /* Flag to determine whether or not to employ outflow boundaries in z */
 extern int zbc_out;
+/* Threshold stiffness ensured by reducing dt */
+extern Real stiff_thresh;
 
 #ifdef PARTICLE_SELF_GRAVITY
 /* function pointer to particle self-gravity, set at runtime */
