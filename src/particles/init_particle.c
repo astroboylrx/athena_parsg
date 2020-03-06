@@ -55,9 +55,24 @@ void init_particle(MeshS *pM)
     DomainS *pD;
     GridS   *pG;
 
-#ifdef PARTICLE_SELF_GRAVITY_ON_GAS
+    // RL: check macro dependencies (so that further check in development can be simpler)
+#if defined(PARTICLE_SELF_GRAVITY_USING_FFT) \
+    || defined(PARTICLE_SELF_GRAVITY_USING_FFT_DISK) \
+    || defined(PARTICLE_SELF_GRAVITY_USING_FFT_OBC)
 #ifndef PARTICLE_SELF_GRAVITY
-    ath_error("[init_particle]: PARTICLE_SELF_GRAVITY_ON_GAS requires PARTICLE_SELF_GRAVITY\n");
+    ath_error("[init_particle]: PARTICLE_SELF_GRAVITY_USING_FFT[_DISK/_OBC] requires PARTICLE_SELF_GRAVITY\n");
+#endif
+#endif
+
+#if defined(PARTICLE_SELF_GRAVITY_AS_FEEDBACK) || defined(PARTICLE_SELF_GRAVITY_ON_GAS)
+#ifndef PARTICLE_SELF_GRAVITY
+    ath_error("[init_particle]: PARTICLE_SELF_GRAVITY_AS_FEEDBACK/_ON_GAS requires PARTICLE_SELF_GRAVITY\n");
+#endif
+#endif
+
+#ifdef PLUS_GAS_SELF_GRAVITY
+#if !defined(PARTICLE_SELF_GRAVITY_AS_FEEDBACK) && !defined(PARTICLE_SELF_GRAVITY_ON_GAS)
+    ath_error("[init_particle]: PLUS_GAS_SELF_GRAVITY requires PARTICLE_SELF_GRAVITY_AS_FEEDBACK/_ON_GAS\n");
 #endif
 #endif
     

@@ -89,9 +89,12 @@ void show_config(void)
     ath_pout(0," Particles:               OFF\n");
 #endif
 #if defined(PARTICLE_SELF_GRAVITY)
-    ath_pout(0," Particle Self-gravity:                 ON\n");
+    ath_pout(0," Particle Self-gravity:   ON\n");
+#if defined(PLUS_GAS_SELF_GRAVITY)
+    ath_pout(0, " All Disk Self-gravity:   ON\n");
+#endif
 #else
-    ath_pout(0," Particle Self-gravity:                 OFF\n");
+    ath_pout(0," Particle Self-gravity:   OFF\n");
 #endif
     
 #if defined(CYLINDRICAL)

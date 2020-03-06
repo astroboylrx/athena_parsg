@@ -165,7 +165,7 @@ void problem(DomainS *pDomain)
 
     ScaleHg = Iso_csound/Omega_0;
 
-#if defined(PARTICLE_SELF_GRAVITY) && defined(PARTICLE_SELF_GRAVITY_AS_FEEDBACK) && defined(PLUS_GAS_SELF_GRAVITY)
+#ifdef PLUS_GAS_SELF_GRAVITY // RL: prerequisites are checked in init_particle.c
     rho_0 = par_getd_def("problem", "rho_0", 1.0);
     Sigma_box = par_getd_def("problem", "Sigma_box", 1.0);
     Sigma_gas = 1.0;
@@ -387,10 +387,17 @@ void problem(DomainS *pDomain)
     dpar_thresh = par_geti_def("problem","dpar_thresh",10.0);
 
     /* Calculate total mass on mesh */
-#if defined(PARTICLE_SELF_GRAVITY) && defined(PARTICLE_SELF_GRAVITY_AS_FEEDBACK) && defined(PLUS_GAS_SELF_GRAVITY)
-    mtot = Sigma_box * Lx;
-    if (pDomain->NGrid[1] == 2) mtot /= 2.;
-#else
+    /* RL: the caveat of using the hydrostatic solution values as the total mass in the box while
+     * initializing rho_g with the approx formula: the first cycle will perform a big mass replenishment,
+     * causing a gas wave propagate away from the midplane such that the regimes near vertical boundaries
+     * would require a longer timescale to become relatively stable.
+     * The relative offset is actually tiny in short boxes: 3.8e-6 for Q=8, Z=0.02, Lz=0.4.
+     *
+     * So, if we prioritize the midplane gas density being rho_0, we should stick to the approx formula
+     * and count the total mass in box. But if we want to make sure the total mass in the box
+     * matches the solution, we should do a mass replenishment before starting the simulation.
+     * The difference won't be too obvious, and <rho_g>_xy at midplane naturally has fluctuations.
+     */
     dVol = pGrid->dx1 * pGrid->dx2; // pGrid->dx3 = 0.0;
 
     for (j=pGrid->js; j<=pGrid->je; j++) {
@@ -399,7 +406,19 @@ void problem(DomainS *pDomain)
         }
     }
     mtot *= dVol;
+
+//#define PRIORITIZE_SIGMA // RL: not used by default
+#if defined(PRIORITIZE_SIGMA) && defined(PLUS_GAS_SELF_GRAVITY)
+    Sigma_box *= Lx;
+    if (pDomain->NGrid[1] == 2) Sigma_box /= 2;
+    for (j=pGrid->js; j<=pGrid->je; j++) {
+        for (i=pGrid->is; i<=pGrid->ie; i++) {
+            pGrid->U[pGrid->ks][j][i].d *= Sigma_box/mtot;
+        }
+    }
+    mtot = Sigma_box; // RL: the original Sigma_box won't be used again
 #endif
+
 #ifdef MPI_PARALLEL
     ierr = MPI_Reduce(&(mtot), &(my_mtot), 1,
                       MPI_DOUBLE, MPI_SUM, 0, pDomain->Comm_Domain);
@@ -486,16 +505,6 @@ void problem_read_restart(MeshS *pM, FILE *fp)
     vsc1 = vsc1 * Iso_csound;
     vsc2 = vsc2 * Iso_csound;
 
-    ScaleHg = Iso_csound/Omega_0;
-
-#if defined(PARTICLE_SELF_GRAVITY) && defined(PARTICLE_SELF_GRAVITY_AS_FEEDBACK) && defined(PLUS_GAS_SELF_GRAVITY)
-    rho_0 = par_getd_def("problem", "rho_0", 1.0);
-    Sigma_box = par_getd_def("problem", "Sigma_box", 1.0);
-    Sigma_gas = 1.0;
-#else
-    Sigma_gas = sqrt(2.0*PI)*ScaleHg;
-#endif
-
     Npar  = (int)(sqrt(par_geti("particle","parnumgrid")));
     nlis = par_geti_def("problem","nlis",pG->Nx[0]*pG->Nx[1]);
     ntrack = par_geti_def("problem","ntrack",2000);
@@ -508,10 +517,6 @@ void problem_read_restart(MeshS *pM, FILE *fp)
         set_bvals_particle_fun(right_x2, strat_ox2);
     }
 
-#if defined(PARTICLE_SELF_GRAVITY) && defined(PARTICLE_SELF_GRAVITY_AS_FEEDBACK) && defined(PLUS_GAS_SELF_GRAVITY)
-    mtot = Sigma_box * Lx;
-    if (pD->NGrid[1] == 2) mtot /= 2.;
-#else
     /* Calculate total mass on mesh */
     dVol = pG->dx1 * pG->dx2;
 
@@ -522,7 +527,6 @@ void problem_read_restart(MeshS *pM, FILE *fp)
     }
 
     mtot *= dVol;
-#endif
 
 #ifdef MPI_PARALLEL
     ierr = MPI_Reduce(&(mtot), &(my_mtot), 1,

@@ -91,7 +91,9 @@ void selfg_particle_fft_obc_3d_init(MeshS *pM);
 void selfg_particle_fft_obc_3d(DomainS *pD);
 #endif
 #ifdef PARTICLE_SELF_GRAVITY_USING_FFT_DISK
+void selfg_particle_fft_disk_2d_init(MeshS *pM);
 void selfg_particle_fft_disk_2d(DomainS *pD);
+void selfg_particle_fft_disk_3d_init(MeshS *pM);
 void selfg_particle_fft_disk_3d(DomainS *pD);
 #endif
 void distr_mass(DomainS *pD, Real mass, Real weight[3][3][3], int is, int js, int ks);

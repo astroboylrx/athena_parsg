@@ -59,6 +59,8 @@ static ath_fft_data *work=NULL, *work2=NULL;
  *   selfg_particle_fft_3d_init       - initialzation for periodic self-gravity solver
  *   selfg_particle_fft_obc_2d_init   - initialzation for outflow self-gravity solver
  *   selfg_particle_fft_obc_3d_init   - initialzation for outflow self-gravity solver
+ *   selfg_particle_fft_disk_2d_init  - initialzation for disk (x2 outflow) self-gravity solver
+ *   selfg_particle_fft_disk_3d_init  - initialzation for disk (x3 outflow) self-gravity solver
  *====================================================================================*/
 int interp_force(GridS *pG, Real weight[3][3][3], int is, int js, int ks, Real *gxp, Real *gyp, Real *gzp);
 
