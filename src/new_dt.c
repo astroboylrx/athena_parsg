@@ -178,7 +178,16 @@ void new_dt(MeshS *pM)
     
     old_dt = pM->dt;
     pM->dt = CourNo/max_dti;
-    // RL: further adjust dt to reduce stiffness if necessary
+    // RL: further adjust dt to reduce stiffness by a factor of (stiff_thresh/max_stiff) if necessary
+    // RL: I later realized that max(FBstiff) is based on the old_dt and the current temporary pM->dt
+    //     has nothing to do with the old_dt.  Adjusting pM->dt by the ratio does not work, which only
+    //     leads to a converging dt that jumps up and down between two close values:
+    //     dt ~ sqrt(stiff_thresh * dt(dx) * CourNo / (d_max / t_stop))
+    //     and max_stiff ~ d_max * dt / t_stop (but the real value differs due to TSC weighting)
+    //     Therefore, we need to use the new_dt, dt(dx) * CourNo, to directly estimate the new max_stiff.
+    //     In this way, we can now make sure that the max_stiff is below the stiff_thresh.
+    //     Also, no worries about the first call to new_dt b/c max_stiff is 0 and this IF will be skipped.
+    max_stiff = max_stiff / old_dt * pM->dt; // RL: assuming that dt < t_stop and stiffness = epsilon * dt / t_stop
     if (max_stiff > stiff_thresh) {
         pM->dt *= stiff_thresh / max_stiff;
     }
