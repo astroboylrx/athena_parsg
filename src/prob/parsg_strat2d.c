@@ -258,8 +258,8 @@ void problem(DomainS *pDomain)
     }
 #else
     mratio = 0.0;
-  for (i=0; i<npartypes; i++)
-    ep[i] = 0.0;
+    for (i=0; i<npartypes; i++)
+        ep[i] = 0.0;
 #endif
 
     /* NSH equilibrium */
@@ -438,6 +438,19 @@ void problem(DomainS *pDomain)
 #ifdef MPI_PARALLEL
     ierr = MPI_Bcast(&(mass), 1, MPI_DOUBLE, 0, MPI_COMM_WORLD);
 #endif
+#ifdef REPLENISH_GAS_EXACTLY
+    /* RL: I found that mass becomes different after restart (~1e-15).
+     *     Although the gas density before exit and after restart are exactly the same, somehow the
+     * summation after reading data gives slightly different result due to round-off errors.
+     *     Such a small difference propagates around and eventually becomes larger. Thus, we added
+     * a variable to make sure restarted simulations produce the exact same results.
+     *     For old version simulations, one can add problem/mass4rst=value to the restart command
+     * line. It has been tested that, by adding this output to the restart command line, the
+     * restarted simulations will also be able to produce the exact same results.
+     */
+    pGrid->gas_mtot = mass; // to be used in restart
+    ath_pout(-1, "calculated total gas mass in domain: %22.16e\n", pGrid->gas_mtot);
+#endif
 
     /* finalize */
     free(ep);  free(ScaleHpar);
@@ -505,7 +518,22 @@ void problem_read_restart(MeshS *pM, FILE *fp)
     vsc1 = vsc1 * Iso_csound;
     vsc2 = vsc2 * Iso_csound;
 
+    ScaleHg = Iso_csound/Omega_0;
+
+#ifdef PLUS_GAS_SELF_GRAVITY // RL: prerequisites are checked in init_particle.c
+    rho_0 = par_getd_def("problem", "rho_0", 1.0); // will be used in strat_ix2 and strat_ox2
+    Sigma_box = par_getd_def("problem", "Sigma_box", 1.0);
+    Sigma_gas = 1.0;
+#else
+    Sigma_gas = sqrt(2.0*PI)*ScaleHg;
+#endif
+
     Npar  = (int)(sqrt(par_geti("particle","parnumgrid")));
+#ifdef FEEDBACK
+    Z = par_getd_def("problem","mratio",0.0); /* total mass fraction (may be used in strat_ix2 and strat_ox2) */
+#else
+    Z = 0.0;
+#endif
     nlis = par_geti_def("problem","nlis",pG->Nx[0]*pG->Nx[1]);
     ntrack = par_geti_def("problem","ntrack",2000);
 
@@ -522,7 +550,7 @@ void problem_read_restart(MeshS *pM, FILE *fp)
 
     for (j=pG->js; j<=pG->je; j++) {
         for (i=pG->is; i<=pG->ie; i++) {
-            mtot += pG->U[k][j][i].d;
+            mtot += pG->U[pG->ks][j][i].d;
         }
     }
 
@@ -546,6 +574,11 @@ void problem_read_restart(MeshS *pM, FILE *fp)
 
 #ifdef MPI_PARALLEL
     ierr = MPI_Bcast(&(mass), 1, MPI_DOUBLE, 0, MPI_COMM_WORLD);
+#endif
+
+#ifdef REPLENISH_GAS_EXACTLY
+    ath_pout(-1, "obtained total gas mass in domain: %22.16e\n", pG->gas_mtot);
+    mass = pG->gas_mtot;
 #endif
 
     return;

@@ -5,8 +5,8 @@ if (TURN_ON_MPI)
     #####################
 
     if (APPLE)
-        set(MPI_CXX_COMPILER /opt/local/bin/mpicxx-mpich-clang80)
-        set(MPI_C_COMPILER /opt/local/bin/mpicc-mpich-clang80)
+        set(MPI_CXX_COMPILER /opt/local/bin/mpicxx)
+        set(MPI_C_COMPILER /opt/local/bin/mpicc)
     endif()
 
     find_package(MPI REQUIRED)

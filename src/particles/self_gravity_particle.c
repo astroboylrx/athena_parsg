@@ -168,7 +168,11 @@ void Calculate_Force_SG(DomainS *pD)
         case 2:
             for (j=jlp; j<=jup; j++) {
                 for (i=ilp+1; i<=iup-1; i++) {
+#ifdef NULLIFY_SGI
+                    pG->par_gx[ks][j][i] = 0;
+#else
                     pG->par_gx[ks][j][i] = -(pG->par_Phi[ks][j][i+1]-pG->par_Phi[ks][j][i-1])*dbldx1i;
+#endif
                 }
             }
             for (j=jlp+1; j<=jup-1; j++) {
@@ -177,8 +181,13 @@ void Calculate_Force_SG(DomainS *pD)
                 }
             }
             for (j = jlp; j <= jup; j++) {
+#ifdef NULLIFY_SGI
+                pG->par_gx[ks][j][0] = 0;
+                pG->par_gx[ks][j][iup] = 0;
+#else
                 pG->par_gx[ks][j][0] = -(pG->par_Phi[ks][j][1]-pG->par_Phi[ks][j][iup-2*nghost])*dbldx1i;
                 pG->par_gx[ks][j][iup] = -(pG->par_Phi[ks][j][2*nghost]-pG->par_Phi[ks][j][iup-1])*dbldx1i;
+#endif
             }
             for (i = ilp; i <= iup; i++) {
                 pG->par_gy[ks][0][i] = -(pG->par_Phi[ks][1][i]-pG->par_Phi[ks][jup-2*nghost][i])*dbldx2i;
@@ -207,7 +216,11 @@ void Calculate_Force_SG(DomainS *pD)
             for (k=klp+2; k<=kup-1; k++) {
                 for (j=jlp+2; j<=jup-1; j++) {
                     for (i=ilp+2; i<=iup-1; i++) {
+#ifdef NULLIFY_SGI
+                        pG->par_gx[k][j][i] = 0;
+#else
                         pG->par_gx[k][j][i] = -(pG->par_Phi[k][j][i+1]-pG->par_Phi[k][j][i-1])*dbldx1i;
+#endif
                         pG->par_gy[k][j][i] = -(pG->par_Phi[k][j+1][i]-pG->par_Phi[k][j-1][i])*dbldx2i;
                         pG->par_gz[k][j][i] = -(pG->par_Phi[k+1][j][i]-pG->par_Phi[k-1][j][i])*dbldx3i;
                     }

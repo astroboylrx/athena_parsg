@@ -103,6 +103,23 @@ void restart_grids(char *res_file, MeshS *pM)
     if(strncmp(line,"TIME_STEP",9) != 0)
         ath_error("[restart_grids]: Expected TIME_STEP, found %s",line);
     fread(&(pM->dt),sizeof(Real),1,fp);
+
+#ifdef REPLENISH_GAS_EXACTLY
+    /* read gas_mtot either from newly added parameter from command line or from rst files */
+
+    if (par_exist("problem", "mass4rst")) {
+        pM->Domain[0][0].Grid->gas_mtot = par_getd("problem", "mass4rst");
+    } else {
+        pM->Domain[0][0].Grid->gas_mtot = -1.0;
+    }
+    if (pM->Domain[0][0].Grid->gas_mtot < 0) {
+        fgets(line, MAXLEN, fp);    /* Read the '\n' preceeding the next string */
+        fgets(line, MAXLEN, fp);
+        if (strncmp(line, "TOTAL_GAS_MASS", 14) != 0)
+            ath_error("[restart_grids]: Expected TOTAL_GAS_MASS, found %s", line);
+        fread(&(pM->Domain[0][0].Grid->gas_mtot), sizeof(Real), 1, fp);
+    }
+#endif
 #ifdef STS
     fread(&(pM->diff_dt),sizeof(Real),1,fp);
     fread(&(N_STS),sizeof(int),1,fp);
@@ -559,10 +576,20 @@ void dump_restart(MeshS *pM, OutputS *pout)
         ath_error("[dump_restart]: fwrite() error\n");
     
     /* Write out the current simulation time step */
-    
+
     fprintf(fp,"\nTIME_STEP\n");
     if(fwrite(&(pM->dt),sizeof(Real),1,fp) != 1)
         ath_error("[dump_restart]: fwrite() error\n");
+
+#ifdef REPLENISH_GAS_EXACTLY
+    /* Write out the total gas mass if not in parameters such that restart produce the same results */
+
+    if (!par_exist("problem", "mass4rst")) {
+        fprintf(fp,"\nTOTAL_GAS_MASS\n");
+        if(fwrite(&(pM->Domain[0][0].Grid->gas_mtot),sizeof(Real),1,fp) != 1)
+            ath_error("[dump_restart]: fwrite() error\n");
+    }
+#endif
 #ifdef STS
     if(fwrite(&(pM->diff_dt),sizeof(Real),1,fp) != 1)
         ath_error("[dump_restart]: fwrite() error\n");

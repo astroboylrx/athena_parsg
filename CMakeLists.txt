@@ -11,14 +11,16 @@ set(TURN_ON_MPI ON)
 
 include(src/dependencies.cmake)
 include(src/CMakeLists.txt)
+message(STATUS "Assuming architecture: " ${CMAKE_HOST_SYSTEM_PROCESSOR})
 
 # add MacPorts gcc header path
 if (APPLE)
     #target_include_directories(${PROJECT_NAME} PUBLIC /opt/local/include/gcc)
+    target_include_directories(${PROJECT_NAME} PUBLIC /opt/local/include)
 endif()
 if (UNIX AND NOT APPLE)
     target_include_directories(${PROJECT_NAME} PUBLIC /usr/include)
-    link_directories(/usr/lib/x86_64-linux-gnu /lib/x86_64-linux-gnu)
+    link_directories(/usr/lib /usr/lib/${CMAKE_HOST_SYSTEM_PROCESSOR}-linux-gnu /lib/${CMAKE_HOST_SYSTEM_PROCESSOR}-linux-gnu)
     target_link_libraries(${PROJECT_NAME} PUBLIC m)
 endif()
 
@@ -33,3 +35,9 @@ endif ()
 # make compilation more verbose
 set(CMAKE_VERBOSE_MAKEFILE ON)
 message(STATUS "CMAKE_CXX_FLAGS contains: " ${CMAKE_CXX_FLAGS})
+
+
+get_property(inc_dirs TARGET ${PROJECT_NAME} PROPERTY INCLUDE_DIRECTORIES)
+foreach(dir ${inc_dirs})
+    message(STATUS "inc. dir.='${dir}'")
+endforeach()

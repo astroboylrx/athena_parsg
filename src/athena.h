@@ -349,6 +349,9 @@ typedef struct Grid_s{
     Real ***par_gy;   /*!<grav. force in the y direction */
     Real ***par_gz;   /*!<grav. force in the z direction */
 #endif
+#ifdef REPLENISH_GAS_EXACTLY
+    Real gas_mtot; /*!< total gas mass in the domain */
+#endif
     
 #ifdef STATIC_MESH_REFINEMENT
     int NCGrid;        /*!< # of child  Grids that overlap this Grid */
