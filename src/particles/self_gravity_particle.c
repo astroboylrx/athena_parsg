@@ -500,6 +500,24 @@ void selfg_particle_fft_3d(DomainS *pD)
     
     /* deposit ghost zone values into the boundary zones */
     exchange_gpcouple(pD, 0);
+
+#ifdef PLUS_GAS_SELF_GRAVITY
+    /* add gas density to consider gas+particle self-gravity */
+    for (k=klp; k<=kup; k++)
+        for (j=jlp; j<=jup; j++)
+            for (i=ilp; i<=iup; i++) {
+                pG->Coup[k][j][i].grid_d += pG->U[k][j][i].d;
+            }
+#endif
+
+#ifdef PARTICLE_SELF_GRAVITY_ON_GAS
+    /* Copy current potential into old */
+    for (k=klp; k<=kup; k++)
+        for (j=jlp; j<=jup; j++)
+            for (i=ilp; i<=iup; i++) {
+                pG->par_Phi_old[k][j][i] = pG->par_Phi[k][j][i];
+            }
+#endif
     
 #ifdef SHEARING_BOX
     for (k=ks-nghost; k<=ke+nghost; k++){
@@ -888,6 +906,24 @@ void selfg_particle_fft_obc_3d(DomainS *pD)
     
     /* deposit ghost zone values into the boundary zones */
     exchange_gpcouple(pD, 0);
+
+#ifdef PLUS_GAS_SELF_GRAVITY
+    /* add gas density to consider gas+particle self-gravity */
+    for (k=klp; k<=kup; k++)
+        for (j=jlp; j<=jup; j++)
+            for (i=ilp; i<=iup; i++) {
+                pG->Coup[k][j][i].grid_d += pG->U[k][j][i].d;
+            }
+#endif
+
+#ifdef PARTICLE_SELF_GRAVITY_ON_GAS
+    /* Copy current potential into old */
+    for (k=klp; k<=kup; k++)
+        for (j=jlp; j<=jup; j++)
+            for (i=ilp; i<=iup; i++) {
+                pG->par_Phi_old[k][j][i] = pG->par_Phi[k][j][i];
+            }
+#endif
     
     /* Loop over the index offsets (0 for even, 1 for odd) */
     for (koff=0; koff<=1; koff++) {
@@ -1263,6 +1299,24 @@ void selfg_particle_fft_disk_3d(DomainS *pD)
     
     /* deposit ghost zone values into the boundary zones */
     exchange_gpcouple(pD, 0);
+
+#ifdef PLUS_GAS_SELF_GRAVITY
+    /* add gas density to consider gas+particle self-gravity */
+    for (k=klp; k<=kup; k++)
+        for (j=jlp; j<=jup; j++)
+            for (i=ilp; i<=iup; i++) {
+                pG->Coup[k][j][i].grid_d += pG->U[k][j][i].d;
+            }
+#endif
+
+#ifdef PARTICLE_SELF_GRAVITY_ON_GAS
+    /* Copy current potential into old */
+    for (k=klp; k<=kup; k++)
+        for (j=jlp; j<=jup; j++)
+            for (i=ilp; i<=iup; i++) {
+                pG->par_Phi_old[k][j][i] = pG->par_Phi[k][j][i];
+            }
+#endif
     
     /* allocates memory for Acoeff and Bcoeff arrays */
     if ((Acoeff = (Real***)calloc_3d_array(pG->Nx[0],pG->Nx[1],pG->Nx[2],sizeof(Real))) == NULL)

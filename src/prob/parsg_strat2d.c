@@ -18,7 +18,9 @@
  *  FARGO is recommended.
  *
  * Reference:
- *   Li & Youdin 2019 in prep					      */
+ *   Li & Youdin 2021
+ *   Li & Youdin in prep
+ */
 /*============================================================================*/
 
 #include <float.h>
@@ -64,9 +66,15 @@ Real dpar_thresh; /* threshold particle density */
  * ran2()            - random number generator
  * Normal()          - normal distribution generator
  * Erf()             - error function
+ * UnstratifiedDisk() - tidal potential in 3D shearing box
+ * VertGrav()        - potential for vertical component of gravity
  * MultiNSH()        - multiple component NSH equilibrium solver
  * ShearingBoxPot()  - shearing box tidal gravitational potential
+ * strat_ix2()       - vertical outflow boundary for bottom of grid
+ * strat_ox2()       - vertical outflow boundary for top of grid
  * hst_rho_Vx_dVy()  - total Reynolds stress for history dump
+ * expr_*()          - computes new output variables
+ * hst_*             - adds new history variables
  * property_???()    - particle property selection function
  *============================================================================*/
 double ran2(long int *idum);
@@ -80,6 +88,7 @@ static Real UnstratifiedDisk(const Real x1, const Real x2, const Real x3);
 static Real VertGrav(const Real x1, const Real x2, const Real x3);
 static void strat_ix2(GridS *pG);
 static void strat_ox2(GridS *pG);
+static Real mass_cons(MeshS *pM);
 
 static int property_limit(const GrainS *gr, const GrainAux *grsub);
 static int property_trace(const GrainS *gr, const GrainAux *grsub);
@@ -903,8 +912,6 @@ static void strat_ox2(GridS *pG)
             presske = pG->U[ke][je][i].E - 0.5*(SQR(pG->U[ke][je][i].M1)
                                                + SQR(pG->U[ke][je][i].M2)
                                                + SQR(pG->U[ke][je][i].M3))/pG->U[ke][je][i].d;
-            + SQR(pG->U[ke][je][i].M2)
-            + SQR(pG->U[ke][je][i].M3))/pG->U[ke][je][i].d;
             presske *= Gamma_1;
             presske = MAX(presske,TINY_NUMBER);
             csq = presske/pG->U[ke][je][i].d;

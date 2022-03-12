@@ -925,8 +925,8 @@ void integrate_2d_ctu(DomainS *pD)
 #endif
         }
     }
-#endif /* PARTICLE_SELF_GRAVITY */
 #endif /* PARTICLE_SELF_GRAVITY_ON_GAS */
+#endif /* PARTICLE_SELF_GRAVITY */
 
     
     /*=== STEP 6: Correct x2-interface states with transverse flux gradients =====*/
@@ -1146,8 +1146,8 @@ void integrate_2d_ctu(DomainS *pD)
 #endif
         }
     }
-#endif /* PARTICLE_SELF_GRAVITY */
 #endif /* PARTICLE_SELF_GRAVITY_ON_GAS */
+#endif /* PARTICLE_SELF_GRAVITY */
     
     /*--- Step 6d (cont) -----------------------------------------------------------
      * Add source terms for shearing box (Coriolis forces) for 0.5*dt arising from
@@ -1384,8 +1384,8 @@ void integrate_2d_ctu(DomainS *pD)
                 phir = 0.5*(pG->par_Phi[ks][j][i] + pG->par_Phi[ks][j+1][i]);
                 phil = 0.5*(pG->par_Phi[ks][j][i] + pG->par_Phi[ks][j-1][i]);
                 M2h -= hdtodx2*(phir-phil)*pG->U[ks][j][i].d;
-#endif /* PARTICLE_SELF_GRAVITY */
 #endif /* PARTICLE_SELF_GRAVITY_ON_GAS */
+#endif /* PARTICLE_SELF_GRAVITY */
                 
                 /* Add the tidal gravity and Coriolis terms for shearing box. */
 #ifdef SHEARING_BOX
@@ -1991,11 +1991,11 @@ void integrate_2d_ctu(DomainS *pD)
                         (pG->par_Phi[ks][j-1][i+1] - pG->par_Phi[ks][j+1][i+1]) )/(pG->dx2);
 
             /* momentum fluxes in x1.  2nd term is needed only if Jean's swindle used */
-            flux_m1l = 0.5*(gxl*gxl-gyl*gyl)/four_pi_G*10 + grav_mean_rho*phil;
-            flux_m1r = 0.5*(gxr*gxr-gyr*gyr)/four_pi_G*10 + grav_mean_rho*phir;
+            flux_m1l = 0.5*(gxl*gxl-gyl*gyl)/four_pi_G + grav_mean_rho*phil;
+            flux_m1r = 0.5*(gxr*gxr-gyr*gyr)/four_pi_G + grav_mean_rho*phir;
 
-            flux_m2l = gxl*gyl/four_pi_G*10;
-            flux_m2r = gxr*gyr/four_pi_G*10;
+            flux_m2l = gxl*gyl/four_pi_G;
+            flux_m2r = gxr*gyr/four_pi_G;
 
             /* Update momenta and energy with d/dx1 terms  */
             pG->U[ks][j][i].M1 -= dtodx1*(flux_m1r - flux_m1l);
@@ -2048,8 +2048,8 @@ void integrate_2d_ctu(DomainS *pD)
             pG->x2MassFlux[ks][j][i] = x2Flux[j][i].d;
         }
     }
-#endif /* PARTICLE_SELF_GRAVITY */
 #endif /* PARTICLE_SELF_GRAVITY_ON_GAS */
+#endif /* PARTICLE_SELF_GRAVITY */
     
     /*--- Step 11c -----------------------------------------------------------------
      * Add source terms for optically thin cooling
