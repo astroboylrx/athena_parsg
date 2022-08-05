@@ -275,6 +275,20 @@ int ath_perr(const int level, const char *fmt, ...)
         iret = vfprintf(fp, fmt, ap); /* print the error message to stderr */
         va_end(ap);                   /* end stdargs (clean up the va_list ap) */
     }
+
+    if (level >= 2) {
+        if (ath_pout_byID(level)) {
+            /* Open the error log file if it needs to be opened */
+            if(open_err_flag) ath_log_err_open();
+
+            /* Use either the error log file pointer or stderr */
+            fp = (ath_fp_err == NULL ? stderr : ath_fp_err);
+
+            va_start(ap, fmt);            /* ap starts after the fmt parameter */
+            iret = vfprintf(fp, fmt, ap); /* print the error message to stderr */
+            va_end(ap);                   /* end stdargs (clean up the va_list ap) */
+        }
+    }
     
     return iret;
 }
@@ -304,6 +318,20 @@ int ath_pout(const int level, const char *fmt, ...)
         va_start(ap, fmt);            /* ap starts after the fmt parameter */
         iret = vfprintf(fp, fmt, ap); /* print the error message to stderr */
         va_end(ap);                   /* end stdargs (clean up the va_list ap) */
+    }
+
+    if(level >= 2){
+        if (ath_pout_byID(level)) {
+            /* Open the output log file if it needs to be opened */
+            if(open_out_flag) ath_log_out_open();
+
+            /* Use either the output log file pointer or stdout */
+            fp = (ath_fp_out == NULL ? stdout : ath_fp_out);
+
+            va_start(ap, fmt);            /* ap starts after the fmt parameter */
+            iret = vfprintf(fp, fmt, ap); /* print the error message to stderr */
+            va_end(ap);                   /* end stdargs (clean up the va_list ap) */
+        }
     }
     
     return iret;

@@ -109,6 +109,10 @@ static Real Z;
 static Real D_FLOOR = 1.e-8;
 /* for all self-gravity */
 static Real Sigma_gas, Sigma_box, rho_0;
+static Real new_rho_0, ori_rho_0, new_mass, mass_last_step, new_Z, ori_Z;
+static Real t_ramp, t_ramp_i, t_ramp_f;
+static int ramp_on;
+static Real *ep, epsum, pwind;
 
 /*=========================== PUBLIC FUNCTIONS =================================
  *============================================================================*/
@@ -121,7 +125,7 @@ void problem(DomainS *pDomain)
     int i,j,k,ks,pt,tsmode;
     long p,q;
     Real ScaleHg,tsmin,tsmax,tscrit,amin,amax,Hparmin,Hparmax;
-    Real *ep,*ScaleHpar,epsum,mratio,pwind,rhoaconv,etavk;
+    Real *ScaleHpar,mratio,rhoaconv,etavk;
     Real *epsilon,*uxNSH,*uyNSH,**wxNSH,**wyNSH;
     Real rhog,h,x1,x2,x3,t,x1p,x2p,x3p,zmin,zmax,dx3_1,b;
     Real dVol,mtot=0.0,my_mtot;
@@ -133,10 +137,12 @@ void problem(DomainS *pDomain)
 #ifdef MPI_PARALLEL
     int ierr;
     if (pDomain->NGrid[2] > 2) {
-        ath_error(
-                "[parsg_strat3d]: The z-domain can not be decomposed into more than 2 grids\n");
+        ath_error("[parsg_strat3d]: The z-domain can not be decomposed into more than 2 grids\n");
     }
 #endif
+    if (pDomain->Level > 0) {
+        ath_error("[parsg_strat3d]: parsg_strat3d does not work with SMR.\n");
+    }
 #ifdef PARTICLE_SELF_GRAVITY
     four_pi_G_par = par_getd_def("problem","four_pi_G_par",1.0);
 #endif
@@ -172,8 +178,8 @@ void problem(DomainS *pDomain)
     ScaleHg = Iso_csound/Omega_0;
 
 #ifdef PLUS_GAS_SELF_GRAVITY // RL: prerequisites are checked in init_particle.c
-    rho_0 = par_getd_def("problem", "rho_0", 1.0);
-    Sigma_box = par_getd_def("problem", "Sigma_box", 1.0);
+    rho_0 = par_getd_def("problem", "rho_0", 0.5);
+    Sigma_box = par_getd_def("problem", "Sigma_box", 0.2);
     Sigma_gas = 1.0;
 #else
     Sigma_gas = sqrt(2.0*PI)*ScaleHg;
@@ -189,7 +195,7 @@ void problem(DomainS *pDomain)
     if (pGrid->nparticle+2 > pGrid->arrsize)
         particle_realloc(pGrid, pGrid->nparticle+2);
 
-    ep = (Real*)calloc_1d_array(npartypes, sizeof(Real));
+    ep = (Real*)calloc_1d_array(npartypes, sizeof(Real)); // now a global var, SMR check make sure calloc once
     ScaleHpar = (Real*)calloc_1d_array(npartypes, sizeof(Real));
 
     epsilon = (Real*)calloc_1d_array(npartypes, sizeof(Real));
@@ -249,7 +255,7 @@ void problem(DomainS *pDomain)
         ath_error("[parsg_strat3d]: mratio must be positive!\n");
     Z = mratio;
 
-    epsum = 0.0;
+    epsum = 0.0; // now a global var
     for (i=0; i<npartypes; i++)
     {
         ep[i] = pow(grproperty[i].rad,pwind);
@@ -357,7 +363,7 @@ void problem(DomainS *pDomain)
 
             pGrid->particle[p].v3 = 0.0;
 #ifndef FARGO
-            pGrid->particle[p].v3 -= qshear*Omega_0*x1p;
+            pGrid->particle[p].v2 -= qshear*Omega_0*x1p;
 #endif
 
             pGrid->particle[p].pos = 1; /* grid particle */
@@ -416,6 +422,10 @@ void problem(DomainS *pDomain)
     }
     mtot *= dVol;
 
+    /* RL: PRIORITIZE_SIGMA is not used by default.
+     *     After adding support to ramp up Z and rho_0, this flag is not maintained anymore.
+     *     (Sigma_box is not used for computing outside this flag)
+     */
 //#define PRIORITIZE_SIGMA // RL: not used by default
 #if defined(PRIORITIZE_SIGMA) && defined(PLUS_GAS_SELF_GRAVITY)
     Sigma_box *= Lx * Ly;
@@ -464,7 +474,8 @@ void problem(DomainS *pDomain)
 #endif
 
     /* finalize */
-    free(ep);  free(ScaleHpar);
+    //free(ep); // not freed b/c it may be used below
+    free(ScaleHpar);
     free(epsilon);
     free_2d_array(wxNSH);  free_2d_array(wyNSH);
     free(uxNSH);           free(uyNSH);
@@ -492,7 +503,7 @@ void problem_read_restart(MeshS *pM, FILE *fp)
     DomainS *pD = (DomainS*)&(pM->Domain[0][0]);
     GridS *pG = pD->Grid;
     Real x1,x2,x3;
-    Real ScaleHg,dVol,mtot=0.0,my_mtot;
+    Real ScaleHg,dVol,mtot=0.0,my_mtot, new_mtot=0,my_new_mtot;
     int i,j,k;
 #ifdef MPI_PARALLEL
     int ierr;
@@ -527,16 +538,55 @@ void problem_read_restart(MeshS *pM, FILE *fp)
     ScaleHg = Iso_csound/Omega_0;
 
 #ifdef PLUS_GAS_SELF_GRAVITY // RL: prerequisites are checked in init_particle.c
-    rho_0 = par_getd_def("problem", "rho_0", 1.0); // will be used in strat_ix3 and strat_ox3
-    Sigma_box = par_getd_def("problem", "Sigma_box", 1.0);
+    rho_0 = par_getd_def("problem", "rho_0", 0.5); // will be used in strat_ix3 and strat_ox3
     Sigma_gas = 1.0;
+
+    ramp_on = par_geti_def("problem", "ramp_on", 0);
+    if (ramp_on == 1) {
+        ori_rho_0 = rho_0;
+        new_rho_0 = par_getd_def("problem", "new_rho_0", rho_0); // will be used in strat_ix3 and strat_ox3
+
+        t_ramp = par_getd_def("problem", "t_ramp", 10);
+        t_ramp_i = par_getd_def("problem", "t_ramp_i", -1);
+        t_ramp_f = par_getd_def("problem", "t_ramp_f", -1);
+        if (t_ramp_i < 0) {
+            t_ramp_i = pM->time;
+            par_setd("problem", "t_ramp_i", "%.17e", t_ramp_i, "time to start ramping (reset to -1 when finished)");
+        }
+        if (t_ramp_f < 0) {
+            t_ramp_f = t_ramp_i + t_ramp;
+            par_setd("problem", "t_ramp_f", "%.17e", t_ramp_f, "time to end ramping (reset to -1 when finished)");
+        }
+    }
 #else
     Sigma_gas = sqrt(2.0*PI)*ScaleHg;
 #endif
 
-    Npar  = (int)(sqrt(par_geti("particle","parnumgrid")));
+    Npar  = (long)(par_geti("particle","parnumgrid"));
 #ifdef FEEDBACK
     Z = par_getd_def("problem","mratio",0.0); /* total mass fraction (may be used in strat_ix3 and strat_ox3) */
+#ifdef PLUS_GAS_SELF_GRAVITY
+    if (ramp_on == 1) {
+        ori_Z = Z;
+        new_Z = par_getd_def("problem", "new_Z", Z);
+        if (pM->time > t_ramp_i) { // for a restart, pM->time has been updated
+            Real linear_ramp_ratio = (pM->time - t_ramp_i) / t_ramp;
+            Z = ori_Z + linear_ramp_ratio * (new_Z - ori_Z);
+            rho_0 = ori_rho_0 + linear_ramp_ratio * (new_rho_0 - ori_rho_0);
+        }
+        pwind = par_getd_def("problem","pwind",0.0);   /* power law index */
+        ep = (Real*)calloc_1d_array(npartypes, sizeof(Real)); // now a global var
+        epsum = 0.0; // now a global var
+        for (i=0; i<npartypes; i++) {
+            ep[i] = pow(grproperty[i].rad,pwind);
+            epsum += ep[i];
+        }
+        for (i=0; i<npartypes; i++) {
+            ep[i] = Z*ep[i]/epsum;
+            grproperty[i].m = Sigma_gas/Lz*ep[i] * pG->Nx[0]*pG->Nx[1]*pG->Nx[2]/Npar;
+        }
+    }
+#endif
 #else
     Z = 0.0;
 #endif
@@ -557,6 +607,12 @@ void problem_read_restart(MeshS *pM, FILE *fp)
         for (j=pG->js; j<=pG->je; j++) {
             for (i=pG->is; i<=pG->ie; i++) {
                 mtot += pG->U[k][j][i].d;
+#ifdef PLUS_GAS_SELF_GRAVITY
+                if (ramp_on == 1) {
+                    cc_pos(pG,i,j,k,&x1,&x2,&x3);
+                    new_mtot += new_rho_0 * exp(-x3*x3/2. * (four_pi_G_par * new_rho_0 + 1) - four_pi_G_par/2.*new_Z*fabs(x3));
+                }
+#endif
             }
         }
     }
@@ -582,8 +638,28 @@ void problem_read_restart(MeshS *pM, FILE *fp)
 #endif
 
 #ifdef REPLENISH_GAS_EXACTLY
-    ath_pout(-1, "obtained total gas mass in domain: %22.16e\n", pG->gas_mtot);
+    ath_pout(4, "obtained total gas mass in domain: %22.16e\n", pG->gas_mtot);
     mass = pG->gas_mtot;
+#endif
+
+#ifdef PLUS_GAS_SELF_GRAVITY
+    if (ramp_on == 1) {
+        new_mtot *= dVol;
+#ifdef MPI_PARALLEL
+        ierr = MPI_Reduce(&(new_mtot), &(my_new_mtot), 1, MPI_DOUBLE, MPI_SUM, 0, pD->Comm_Domain);
+#else
+        my_new_mtot = new_mtot;
+#endif
+        if(myID_Comm_world==0) {  /* I'm the parent */
+            new_mass = my_new_mtot;
+        }
+#ifdef MPI_PARALLEL
+        ierr = MPI_Bcast(&(new_mass), 1, MPI_DOUBLE, 0, MPI_COMM_WORLD);
+#endif
+        if (pM->time > t_ramp_i) {
+            mass = pG->gas_mtot + (pM->time - t_ramp_i) / t_ramp * (new_mass - pG->gas_mtot);
+        }
+    }
 #endif
 
     return;
@@ -699,11 +775,58 @@ void Userwork_in_loop(MeshS *pM)
 {
     GridS *pG;
     int nl,nd,i,j,k;
-    Real mratio;
+    Real mratio; // mratio is NOT a global var
+    Real linear_ramp_ratio = 0;
 
     /* Enforce mass conservation */
     mratio = mass_cons(pM);
 
+#ifdef PLUS_GAS_SELF_GRAVITY
+    if (ramp_on == 1 && pM->time >= t_ramp_i) {
+        pG = pM->Domain[0][0].Grid;
+        if (pM->time + pM->dt >= t_ramp_f) {
+            par_setd("problem","rho_0","%.17e",new_rho_0,"gas midplane density from numerical sln");
+            rho_0 = new_rho_0;
+            par_setd("problem", "mratio", "%.17e", new_Z, "total particle to gas mass ratio");
+            Z = new_Z;
+            mass = new_mass;
+            par_setd("problem", "Sigma_box", "%.17e", mass, "Sigma_gas,box / Sigma_gas, the latter is 1");
+#ifdef REPLENISH_GAS_EXACTLY
+            pG->gas_mtot = new_mass;
+#endif
+            ath_pout(0, "After ramping-up, Z=%22.16e, rho_0=%22.16e, Sigma_box=%22.16e\n", Z, rho_0, pG->gas_mtot);
+            ramp_on = 0;
+            par_setd("problem", "ramp_on", "%d", ramp_on, "status flag for ramping up Z and rho_0");
+            par_setd("problem", "t_ramp_i", "%.1f", -1.0, "time to start ramping (reset to -1 when finished)");
+            par_setd("problem", "t_ramp_f", "%.1f", -1.0, "time to end ramping (reset to -1 when finished)");
+        } else {
+            /* RL: Numerical solution shows that rho_0 and Sigma_box just linearly scale with Z (different slopes).
+             *     Here we use pM->time + pM->dt b/c time is updated after Userwork_in_loop. In this way, we can
+             *     restore the intermediate values of rho_0, Z, and mass for a restart with pM->time. The old dt
+             *     is not stored in rst files.
+             */
+            linear_ramp_ratio = (pM->time + pM->dt - t_ramp_i) / t_ramp;
+            rho_0 = ori_rho_0 + linear_ramp_ratio * (new_rho_0 - ori_rho_0);
+            Z = ori_Z + linear_ramp_ratio * (new_Z - ori_Z);
+            mass_last_step = mass;
+            mass = pG->gas_mtot + linear_ramp_ratio * (new_mass - pG->gas_mtot);
+        }
+        mratio *= mass / mass_last_step;
+        // reset particle mass
+        epsum = 0.0; // now a global var
+        for (i=0; i<npartypes; i++) {
+            ep[i] = pow(grproperty[i].rad,pwind);
+            epsum += ep[i];
+        }
+        for (i=0; i<npartypes; i++) {
+            ep[i] = Z*ep[i]/epsum;
+            //ath_pout(0, "ep[0] = %.7e, grproperty[0].m = %.7e", ep[i], grproperty[i].m);
+            grproperty[i].m = Sigma_gas/Lz*ep[i] * pG->Nx[0]*pG->Nx[1]*pG->Nx[2]/Npar;
+            //ath_pout(0, "|| after update, ep[0] = %.7e, grproperty[0].m = %.7e\n", ep[i], grproperty[i].m);
+        }
+        ath_pout(0, "linear_ratio=%.7e, rho_0=%.7e, Z=%.7e, mass_last_step=%.7e, mass=%.7e, grproperty[0].m=%.7e\n", linear_ramp_ratio, rho_0, Z, mass_last_step, mass, grproperty[0].m);
+    }
+#endif
 
     // RL: output gas mass loss
     ath_pout(0, "mratio = %21.16e\n", mratio);

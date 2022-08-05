@@ -218,6 +218,7 @@ void problem_read_restart(MeshS *pM, FILE *fp);
 void problem_write_restart(MeshS *pM, FILE *fp);
 ConsFun_t get_usr_expr(const char *expr);
 VOutFun_t get_usr_out_fun(const char *name);
+int ath_pout_byID(const int level);
 
 #ifdef PARTICLES
 PropFun_t get_usr_par_prop(const char *name);

@@ -1441,3 +1441,14 @@ float *getRGB(char *name)
     
     return NULL; /* Never reached, avoids compiler warnings */
 }
+
+/*---------------------------------------------------------------------------
+ *! \fn int ath_pout_byID(const int level)
+ *  \brief return if procID < level, used for logging control  */
+int ath_pout_byID(const int level) {
+    if(myID_Comm_world < level) {
+        return 1;
+    } else {
+        return 0;
+    }
+}
