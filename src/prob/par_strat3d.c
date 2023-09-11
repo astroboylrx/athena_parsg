@@ -753,26 +753,27 @@ static Real UnstratifiedDisk(const Real x1, const Real x2, const Real x3)
 static Real VertGrav(const Real x1, const Real x2, const Real x3)
 {
     Real phi=0.0,z,z0;
-    
+
     /* If outflow boundaries are used in z, we just use the normal
      z potential.  Otherwise, we ensure periodicity and also
      smooth the potential near the vertical boundaries */
-    
+
     if (zbc_out == 1) {
         z = x3;
-        phi += 0.5*Omega_0*Omega_0*z*z;
+        phi += 0.5*SQR(Omega_0*z);
     } else {
         if(x3 > ztop)
-            z=x3-ztop+zbtm;
+            z=x3-Lz;
         else if (x3 < zbtm)
-            z=x3-zbtm+ztop;
+            z=x3+Lz;
         else
-            z=fabs(x3);
-        
+            z=x3;
+
         phi += 0.5*SQR(Omega_0*z);
-        
+
         /* smooth the potential at domain edges */
         z0 = 0.5*Lz+Lg;
+        z = fabs(z); // RL: fix a bug: add fabs() to calculate correct potential
         phi -= SQR(Omega_0*Lg)*Lg*(2.0*z-z0)/(2.0*SQR(z0-z)); /* 3rd order sharp */
         //  phi -= SQR(Omega_0*Lg)*(z/(z0-z)+log(z0/(z0-z))); /* 2nd order sharp */
     }
