@@ -51,7 +51,9 @@ void new_dt(MeshS *pM)
 #endif /* MHD */
 #ifdef PARTICLES
     long q;
+#ifdef FEEDBACK
     Real max_stiff = 0;
+#endif
 #endif /* PARTICLES */
 #endif /* SPECIAL RELATIVITY */
 #ifdef MPI_PARALLEL
@@ -148,7 +150,9 @@ void new_dt(MeshS *pM)
 #endif
                             if (pGrid->Nx[2] > 1)
                                 max_v3 = MAX(max_v3,fabs(v3)+sqrt((double)cf3sq));
+#ifdef FEEDBACK
                             max_stiff = MAX(max_stiff,pGrid->Coup[k][j][i].FBstiff);
+#endif
                         }
                     }}
                 
@@ -178,6 +182,7 @@ void new_dt(MeshS *pM)
     
     old_dt = pM->dt;
     pM->dt = CourNo/max_dti;
+#ifdef FEEDBACK
     // RL: further adjust dt to reduce stiffness by a factor of (stiff_thresh/max_stiff) if necessary
     // RL: I later realized that max(FBstiff) is based on the old_dt and the current temporary pM->dt
     //     has nothing to do with the old_dt.  Adjusting pM->dt by the ratio does not work, which only
@@ -191,6 +196,7 @@ void new_dt(MeshS *pM)
     if (max_stiff > stiff_thresh) {
         pM->dt *= stiff_thresh / max_stiff;
     }
+#endif /* FEEDBACK */
     /* Find minimum timestep over all processors */
     
 #ifdef MPI_PARALLEL
